@@ -223,7 +223,7 @@ export default function Login() {
     setError('');
     try {
       const configuredServer = settings.serverUrl?.trim().replace(/\/$/, '');
-      const target = serverInfo ? `${serverInfo.ip}:${serverInfo.port}` : customServerIP || configuredServer;
+      const target = configuredServer || customServerIP || (serverInfo ? `${serverInfo.ip}:${serverInfo.port}` : '');
       if (!target) {
         setError(t('server_not_found'));
         setIsLoading(false);
