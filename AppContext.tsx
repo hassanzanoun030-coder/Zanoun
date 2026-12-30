@@ -4946,7 +4946,7 @@ export const AppProvider: FC<{ children: ReactNode }> = ({ children }) => {
       // Optimistic update
       setSettings(prev => ({ ...prev, annualHolidays: holidays }));
       await dbService.saveHolidays(holidays);
-      emitDataUpdated('settings');
+      emitDataUpdated('holidays');
     } catch (error: any) {
       setSettings(previousSettings);
       addError(
@@ -7416,7 +7416,9 @@ export const AppProvider: FC<{ children: ReactNode }> = ({ children }) => {
         'quotations': refreshQuotations,
         'documentTemplates': refreshDocumentTemplates,
         'templateVersions': refreshTemplateVersions,
-        'inboxMessages': refreshInboxMessages
+        'inboxMessages': refreshInboxMessages,
+        'holidays': refreshHolidays,
+        'emailLogs': refreshEmailLogs
       };
 
       if (targetType === 'settings') {
@@ -7499,7 +7501,7 @@ export const AppProvider: FC<{ children: ReactNode }> = ({ children }) => {
       socket.off('delay-request-response', handleDelayRequestResponse);
       socket.off('new-inbox-message', handleNewInboxMessage);
     };
-  }, [socketConnected, refreshOperationOrders, refreshFinishedProducts, refreshProducts, refreshOrders, refreshClients, refreshEmployees, refreshAttendance, refreshSections, refreshPurchaseOrders, refreshOvertimeHistory, refreshMaterialPrices, refreshSalesReps, refreshQuotations, refreshUsers, refreshPurchaseRequests, refreshMaintenanceRequests, refreshCostSheets, debouncedRefreshMaterialPrices, debouncedRefreshSettings, refreshDocumentTemplates, refreshTemplateVersions, refreshInboxMessages, markSidebarItemsNew]);
+  }, [socketConnected, refreshOperationOrders, refreshFinishedProducts, refreshProducts, refreshOrders, refreshClients, refreshEmployees, refreshAttendance, refreshSections, refreshPurchaseOrders, refreshOvertimeHistory, refreshMaterialPrices, refreshSalesReps, refreshQuotations, refreshUsers, refreshPurchaseRequests, refreshMaintenanceRequests, refreshCostSheets, debouncedRefreshMaterialPrices, debouncedRefreshSettings, refreshDocumentTemplates, refreshTemplateVersions, refreshInboxMessages, refreshHolidays, refreshEmailLogs, markSidebarItemsNew]);
 
   useEffect(() => {
     if (user?.emailSettings?.isActivated && user.emailSettings.email && user.emailSettings.password) {
