@@ -1,0 +1,685 @@
+
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, FC, useState, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useApp } from '../AppContext';
+import { isRestrictedManagerUser } from '../types';
+import Sidebar from './Sidebar';
+import ZLogo from './ZLogo';
+import TopBar from './TopBar';
+import SubHeader from './SubHeader';
+import ConfirmDialog from './ConfirmDialog';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { AnimatePresence, motion } from 'framer-motion';
+import { RunningOrdersTicker } from './RunningOrdersTicker';
+import { HiddenPrinter } from './HiddenPrinter';
+import { QuotationEmailAutomator } from './QuotationEmailAutomator';
+import { ChevronUp, ChevronDown } from 'lucide-react';
+import { AccountingRoute } from './AccountingRoute';
+import { SettingsSoloStrip } from './SettingsSoloStrip';
+import Settings from '../pages/Settings';
+import LoadingPanel from './common/LoadingPanel';
+
+// Lazy load pages
+const Login = lazy(() => import('../pages/Login'));
+const ModuleHub = lazy(() => import('../pages/DepartmentsHub'));
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const POS = lazy(() => import('../pages/POS'));
+const Inventory = lazy(() => import('../pages/Inventory'));
+const Clients = lazy(() => import('../pages/Clients'));
+const Reports = lazy(() => import('../pages/Reports'));
+const Devices = lazy(() => import('../pages/Devices'));
+const Customers = lazy(() => import('../pages/Customers'));
+const Transport = lazy(() => import('../pages/Transport'));
+
+const Orders = lazy(() => import('../pages/Orders'));
+const Purchases = lazy(() => import('../pages/Purchases'));
+const Maintenance = lazy(() => import('../pages/Maintenance'));
+const UsersManager = lazy(() => import('../pages/UsersManager'));
+const Costs = lazy(() => import('../pages/Costs'));
+const Employees = lazy(() => import('../pages/Employees'));
+const Purchasing = lazy(() => import('../pages/Purchasing'));
+const FinishedProducts = lazy(() => import('../pages/FinishedProducts'));
+const Catalog = lazy(() => import('../pages/Catalog'));
+const Preview = lazy(() => import('../pages/Preview'));
+const SalesReps = lazy(() => import('../pages/SalesReps'));
+const Quotations = lazy(() => import('../pages/Quotations'));
+const Messages = lazy(() => import('../pages/Messages'));
+const Invoices = lazy(() => import('../pages/Invoices'));
+const CustomerOrdersReport = lazy(() => import('./reports/CustomerOrdersReport'));
+const CustomerQuotationsReport = lazy(() => import('./reports/CustomerQuotationsReport'));
+const RepresentativeOrdersReport = lazy(() => import('./reports/RepresentativeOrdersReport'));
+const RepresentativeQuotationsReport = lazy(() => import('./reports/RepresentativeQuotationsReport'));
+const SettingsPasswordGate = lazy(() => import('./settings/SettingsPasswordGate'));
+const OvertimeDetails = lazy(() => import('../pages/OvertimeDetails'));
+
+const PageLoader = () => <LoadingPanel variant="page" />;
+
+const ModuleHubLoadingFallback: FC<{ isAr: boolean; onContinue: () => void }> = ({ isAr, onContinue }) => {
+  const [hasTimedOut, setHasTimedOut] = useState(false);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setHasTimedOut(true), 10000);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  if (!hasTimedOut) return <PageLoader />;
+
+  return (
+    <LoadingPanel
+      isAr={isAr}
+      status="error"
+      title={isAr ? 'تعذر تحميل مركز الإدارات' : 'Could not load the departments hub'}
+      message={isAr
+        ? 'استغرق تحميل مركز الإدارات وقتًا أطول من المتوقع. يمكنك فتح لوحة المبيعات للمتابعة.'
+        : 'The departments hub is taking longer than expected. Open the sales dashboard to continue.'}
+    >
+      <button
+        type="button"
+        onClick={onContinue}
+        className="rounded-xl bg-[#702638] px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#5B1D2D]"
+      >
+        {isAr ? 'فتح لوحة المبيعات' : 'Open sales dashboard'}
+      </button>
+    </LoadingPanel>
+  );
+};
+
+export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) => {
+  const { t } = useTranslation();
+  const { 
+    user, setUser, settings, updateSettings, activeTab, setActiveTab, showModuleHub, setShowModuleHub,
+    dashboardSoloMode, setDashboardSoloMode,
+    setModuleLaunchedFromHub,
+    restrictedManagerProductionAccess,
+    hubFocusMode, setHubFocusMode,
+    setAccountingPendingView,
+    confirmState, setConfirmState, isAr, isSidebarCollapsed, 
+    isFiltersBarHidden, setIsFiltersBarHidden,
+    isFullScreenView,
+    previewData,
+    customerToViewOrders,
+    setCustomerToViewOrders,
+    customerToViewQuotations,
+    setCustomerToViewQuotations,
+    repToViewOrders,
+    setRepToViewOrders,
+    repToViewQuotations,
+    setRepToViewQuotations
+  } = useApp();
+  const [settingsAuthorized, setSettingsAuthorized] = useState(false);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const appShellRef = useRef<HTMLDivElement>(null);
+  const handleSidebarResize = useCallback((width: number, commit: boolean) => {
+    appShellRef.current?.style.setProperty('--sidebar-width', `${width}px`);
+    appShellRef.current?.style.setProperty('--sidebar-expanded-width', `${width}px`);
+    const content = appShellRef.current?.querySelector<HTMLElement>('#print-content');
+    if (content) content.style.transition = commit ? '' : 'none';
+    if (commit) updateSettings({ mainMenuSize: width });
+  }, [updateSettings]);
+  const userPermissions = user?.permissions ?? {
+    pos: 'none',
+    orders: 'none',
+    purchases: 'none',
+    purchasing: 'none',
+    inventory: 'none',
+    finishedProducts: 'none',
+    costs: 'none',
+    employees: 'none',
+    clients: 'none',
+    customers: 'none',
+    reports: 'none',
+    maintenance: 'none',
+    settings: 'none',
+    sales: 'none',
+    salesReps: 'none',
+    invoices: 'none',
+    signatures: 'none',
+    messages: 'none',
+    quotations: 'none',
+  };
+  const isRestrictedManager = isRestrictedManagerUser(user);
+
+  const isServerRuntime = typeof window !== 'undefined' && (
+    window.location.pathname === '/server' ||
+    new URLSearchParams(window.location.search).get('mode') === 'server'
+  );
+  const isServerDataMode = typeof window !== 'undefined' &&
+    localStorage.getItem('zanoun_shared_mode') === 'true';
+  const hideClientSettings = isServerDataMode && !isServerRuntime;
+
+  // Reset authorization when leaving settings tab
+  useEffect(() => {
+    if (activeTab !== 'settings') {
+      setSettingsAuthorized(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const restrictedTabs = ['accounting', 'costs', 'quotations', 'purchases', 'purchasing', 'inventory', 'finished-products', 'catalog'];
+    if (!isRestrictedManager || restrictedManagerProductionAccess || !restrictedTabs.includes(activeTab)) return;
+
+    setActiveTab('sales');
+    setDashboardSoloMode(true);
+    setHubFocusMode(null);
+  }, [activeTab, isRestrictedManager, restrictedManagerProductionAccess, setActiveTab, setDashboardSoloMode, setHubFocusMode]);
+
+  useEffect(() => {
+    if (hideClientSettings && activeTab === 'settings') {
+      setActiveTab('sales');
+    }
+  }, [hideClientSettings, activeTab, setActiveTab]);
+
+  // تحسين استهلاك الذاكرة: تنظيف مراجع التقارير الثقيلة عند الانتقال بين الصفحات الرئيسية
+  // هذا يضمن إلغاء تحميل (Unmount) مكونات التقارير الضخمة فور تغيير التبويب لخفض ضغط الذاكرة
+  useEffect(() => {
+    if (customerToViewOrders || customerToViewQuotations || repToViewOrders || repToViewQuotations) {
+      setCustomerToViewOrders(null);
+      setCustomerToViewQuotations(null);
+      setRepToViewOrders(null);
+      setRepToViewQuotations(null);
+    }
+  }, [activeTab, setCustomerToViewOrders, setCustomerToViewQuotations, setRepToViewOrders, setRepToViewQuotations]);
+
+  // Idle Timeout Logic
+  useEffect(() => {
+    if (!user || !settings.idleTimeout || settings.idleTimeout <= 0) return;
+
+    let timeoutId: NodeJS.Timeout;
+
+    const resetTimer = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        setUser(null);
+        setShowModuleHub(false);
+        setDashboardSoloMode(false);
+        setModuleLaunchedFromHub(false);
+        setHubFocusMode(null);
+        setAccountingPendingView(null);
+        setActiveTab('sales');
+      }, settings.idleTimeout * 60 * 1000);
+    };
+
+    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
+    events.forEach(event => window.addEventListener(event, resetTimer));
+
+    resetTimer();
+
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      events.forEach(event => window.removeEventListener(event, resetTimer));
+    };
+  }, [user, settings.idleTimeout, setUser, setActiveTab, setShowModuleHub, setDashboardSoloMode, setModuleLaunchedFromHub, setHubFocusMode]);
+
+  useEffect(() => {
+    if (activeTab !== 'sales') setDashboardSoloMode(false);
+  }, [activeTab, setDashboardSoloMode]);
+
+  const isHubFocusChromeLayout = useMemo(() => {
+    if (activeTab === 'sales' && dashboardSoloMode) return true;
+    if (hubFocusMode === 'employees' && activeTab === 'employees') return true;
+    if (hubFocusMode === 'purchasing' && (activeTab === 'purchasing' || activeTab === 'purchases')) return true;
+    if (
+      hubFocusMode === 'warehouses' &&
+      (activeTab === 'inventory' || activeTab === 'finished-products' || activeTab === 'catalog')
+    )
+      return true;
+    return false;
+  }, [activeTab, dashboardSoloMode, hubFocusMode]);
+
+  const hubFocusInner = useMemo(() => {
+    switch (activeTab) {
+      case 'sales':
+        return <Dashboard />;
+      case 'employees':
+        return <Employees />;
+      case 'purchasing':
+        return <Purchasing />;
+      case 'purchases':
+        return <Purchases />;
+      case 'inventory':
+        return <Inventory />;
+      case 'finished-products':
+        return <FinishedProducts />;
+      case 'catalog':
+        return <Catalog />;
+      default:
+        return <Dashboard />;
+    }
+  }, [activeTab]);
+
+  const renderContent = useMemo(() => {
+    if (customerToViewOrders) return <CustomerOrdersReport />;
+    if (customerToViewQuotations) return <CustomerQuotationsReport />;
+    if (repToViewOrders) return <RepresentativeOrdersReport />;
+    if (repToViewQuotations) return <RepresentativeQuotationsReport />;
+
+    switch (activeTab) {
+      case 'pos': return <POS />;
+      case 'sales': return <Dashboard />;
+      case 'orders': return <Orders />;
+      case 'purchases': return <Purchases />;
+      case 'purchasing': return <Purchasing />;
+      case 'maintenance': return <Maintenance />;
+      case 'inventory': return <Inventory />;
+      case 'finished-products': return <FinishedProducts />;
+      case 'catalog': return <Catalog />;
+      case 'costs': return <Costs />;
+      case 'accounting':
+        /* وضع المحاسبة الكامل يُعرض عبر AccountingRoute قبل هيكل التطبيق العام */
+        return <Dashboard />;
+      case 'employees': return <Employees />;
+      case 'devices': return <Devices />;
+      case 'sales-reps': return <SalesReps />;
+      case 'clients': return <Clients />;
+      case 'customers': return <Customers />;
+      case 'invoices': return <Invoices />;
+      case 'quotations': return <Quotations />;
+      case 'messages': return <Messages />;
+      case 'reports': return <Reports />;
+      case 'transport': return <Transport />;
+      case 'overtime-details': return <OvertimeDetails />;
+      case 'employee-reports': return <Reports initialTab="employees" />;
+      case 'settings':
+        /* إعدادات المطوّر تُعرض في وضع منفصل من مركز الإدارات */
+        return <Dashboard />;
+      case 'users-manager': 
+        if (user?.role !== 'hassan') return <Dashboard />;
+        return <UsersManager />;
+      case 'preview': return <Preview />;
+      default: return <Dashboard />;
+    }
+  }, [activeTab, customerToViewOrders, customerToViewQuotations, repToViewOrders, repToViewQuotations, user?.role, user?.permissions.costs, user?.permissions.quotations]);
+
+  if (!user) return <Login />;
+
+  if (showModuleHub) {
+    return (
+      <Suspense fallback={
+        <ModuleHubLoadingFallback
+          isAr={isAr}
+          onContinue={() => {
+            setShowModuleHub(false);
+            setActiveTab('sales');
+          }}
+        />
+      }>
+        <ModuleHub />
+      </Suspense>
+    );
+  }
+
+  const canUseAccounting =
+    user &&
+    (user.role === 'hassan' ||
+      (user.role === 'manager' && (!isRestrictedManager || restrictedManagerProductionAccess)) ||
+      userPermissions.costs !== 'none' ||
+      userPermissions.quotations !== 'none');
+
+  if (activeTab === 'accounting' && canUseAccounting) {
+    return (
+      <>
+        <AccountingRoute />
+        <ConfirmDialog
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          type={confirmState.type}
+          isAr={isAr}
+          showInput={confirmState.showInput}
+          inputPlaceholder={confirmState.inputPlaceholder}
+          inputRequired={confirmState.inputRequired}
+          initialValue={confirmState.initialValue}
+          inputType={confirmState.inputType}
+          confirmText={confirmState.confirmText}
+          cancelText={confirmState.cancelText}
+          brandLogo={settings.developerLogo || settings.logo}
+          onConfirm={(val) => {
+            confirmState.resolve(true, val);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+          onCancel={() => {
+            confirmState.resolve(false);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+        />
+      </>
+    );
+  }
+
+  if (isHubFocusChromeLayout && user && !showModuleHub) {
+    return (
+      <>
+        <div
+          ref={appShellRef}
+          className="flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative" 
+          dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
+          style={
+            {
+              minHeight: '100vh',
+              '--top-bar-size': '0px',
+              '--ticker-height': '0px',
+            } as React.CSSProperties
+          }
+        >
+          <style>
+            {`
+          @media print {
+            @page {
+              size: ${settings.printType === 'A4' ? 'A4' : settings.printType === 'Thermal' ? '80mm auto' : `${settings.customPrintWidth || 210}mm ${settings.customPrintHeight || 297}mm`} ${settings.printOrientation || 'portrait'};
+              margin: 0;
+            }
+            body {
+              margin: 0;
+              padding: 0;
+            }
+            #print-content {
+              width: 100% !important;
+              height: auto !important;
+              overflow: visible !important;
+            }
+          }
+        `}
+          </style>
+
+          <div id="print-content" className="flex-1 flex flex-col overflow-hidden w-full min-h-screen">
+            <div className="z-[60] bg-[var(--bg)] shrink-0 shadow-sm" ref={headerRef}>
+              <div className={`relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}>
+                {!isFiltersBarHidden && <SubHeader />}
+                <button
+                  type="button"
+                  onClick={() => setIsFiltersBarHidden(!isFiltersBarHidden)}
+                  className={`absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
+                ${isFiltersBarHidden ? 'h-8 top-1/2 -translate-y-1/2 rounded-md' : 'h-full'}
+                rtl:right-0 rtl:border-l ltr:left-0 ltr:border-r`}
+                  title={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
+                >
+                  <div className="transition-transform duration-150 group-hover:scale-125">
+                    {isFiltersBarHidden ? <ChevronDown size={14} strokeWidth={3} /> : <ChevronUp size={14} strokeWidth={3} />}
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 flex flex-col overflow-hidden relative">
+              <main
+                className="flex-1 overflow-y-auto scrollbar-left custom-scrollbar icon-custom-size pb-4 flex flex-col"
+                style={
+                  {
+                    minHeight: 'calc(100vh - var(--filter-bar-size))',
+                    maxHeight: 'calc(100vh - var(--filter-bar-size))',
+                    fontFamily: settings.pageFont || 'sans-serif',
+                    fontSize: Math.max(settings.pageFontSize, 14),
+                    color: settings.pageFontColor,
+                  } as React.CSSProperties
+                }
+              >
+                <div
+                  style={{ minHeight: 0 }}
+                  className="flex-1 flex flex-col w-full relative px-2 pt-1"
+                >
+                  <ErrorBoundary>
+                    <div key={`hub-focus-${activeTab}`} className="flex-1 flex flex-col">
+                      <Suspense fallback={<PageLoader />}>{hubFocusInner}</Suspense>
+                    </div>
+                  </ErrorBoundary>
+                </div>
+              </main>
+            </div>
+          </div>
+        </div>
+        <HiddenPrinter />
+        {previewData?.type && previewData.type !== 'image' && activeTab !== 'preview' && (
+          <Suspense fallback={null}><Preview overlayMode /></Suspense>
+        )}
+        <QuotationEmailAutomator />
+        <ConfirmDialog
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          type={confirmState.type}
+          isAr={isAr}
+          showInput={confirmState.showInput}
+          inputPlaceholder={confirmState.inputPlaceholder}
+          inputRequired={confirmState.inputRequired}
+          initialValue={confirmState.initialValue}
+          inputType={confirmState.inputType}
+          confirmText={confirmState.confirmText}
+          cancelText={confirmState.cancelText}
+          brandLogo={settings.developerLogo || settings.logo}
+          onConfirm={(val) => {
+            confirmState.resolve(true, val);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+          onCancel={() => {
+            confirmState.resolve(false);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+        />
+      </>
+    );
+  }
+
+  if (activeTab === 'settings' && user?.role === 'hassan' && !showModuleHub && !hideClientSettings) {
+    return (
+      <>
+        <div
+          className="flex flex-col min-h-screen bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden"
+          dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
+          style={
+            {
+              '--top-bar-size': `${settings.topBarSize}px`,
+            } as React.CSSProperties
+          }
+        >
+          <style>
+            {`
+          @media print {
+            @page {
+              size: ${settings.printType === 'A4' ? 'A4' : settings.printType === 'Thermal' ? '80mm auto' : `${settings.customPrintWidth || 210}mm ${settings.customPrintHeight || 297}mm`} ${settings.printOrientation || 'portrait'};
+              margin: 0;
+            }
+            body {
+              margin: 0;
+              padding: 0;
+            }
+            #print-content {
+              width: 100% !important;
+              height: auto !important;
+              overflow: visible !important;
+            }
+          }
+        `}
+          </style>
+
+          <div id="print-content" className="flex flex-col flex-1 min-h-screen w-full overflow-hidden">
+            <SettingsSoloStrip />
+            <main
+              className="flex-1 overflow-y-auto scrollbar-left custom-scrollbar icon-custom-size px-2 pt-1 pb-4"
+              style={
+                {
+                  minHeight: 'calc(100vh - var(--top-bar-size))',
+                  maxHeight: 'calc(100vh - var(--top-bar-size))',
+                  fontFamily: settings.pageFont || 'sans-serif',
+                  fontSize: Math.max(settings.pageFontSize, 14),
+                  color: settings.pageFontColor,
+                } as React.CSSProperties
+              }
+            >
+              <ErrorBoundary>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={settingsAuthorized ? 'settings-body' : 'settings-gate'}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.2 }}
+                    className="flex-1 flex flex-col min-h-0"
+                  >
+                    <Suspense fallback={<PageLoader />}>
+                      {settingsAuthorized ? (
+                        <Settings />
+                      ) : (
+                        <SettingsPasswordGate onAuthorized={() => setSettingsAuthorized(true)} />
+                      )}
+                    </Suspense>
+                  </motion.div>
+                </AnimatePresence>
+              </ErrorBoundary>
+            </main>
+          </div>
+        </div>
+        <HiddenPrinter />
+        <QuotationEmailAutomator />
+        <ConfirmDialog
+          isOpen={confirmState.isOpen}
+          title={confirmState.title}
+          message={confirmState.message}
+          type={confirmState.type}
+          isAr={isAr}
+          showInput={confirmState.showInput}
+          inputPlaceholder={confirmState.inputPlaceholder}
+          inputRequired={confirmState.inputRequired}
+          initialValue={confirmState.initialValue}
+          inputType={confirmState.inputType}
+          confirmText={confirmState.confirmText}
+          cancelText={confirmState.cancelText}
+          brandLogo={settings.developerLogo || settings.logo}
+          onConfirm={(val) => {
+            confirmState.resolve(true, val);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+          onCancel={() => {
+            confirmState.resolve(false);
+            setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          }}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div 
+      className="flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative" 
+      dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
+      style={{
+        minHeight: '100vh',
+        '--sidebar-width': isSidebarCollapsed ? '80px' : `${settings.mainMenuSize}px`,
+        '--sidebar-expanded-width': `${settings.mainMenuSize}px`,
+        '--sidebar-collapsed-width': '80px',
+        '--ticker-height': settings.showMarquee ? `max(24px, ${settings.marqueeSize * 1.8}px)` : '0px'
+      } as React.CSSProperties}
+    >
+      <style>
+        {`
+          #print-content {
+            transition: margin 150ms ease;
+          }
+
+          @media print {
+            @page {
+              size: ${settings.printType === 'A4' ? 'A4' : settings.printType === 'Thermal' ? '80mm auto' : `${settings.customPrintWidth || 210}mm ${settings.customPrintHeight || 297}mm`} ${settings.printOrientation || 'portrait'};
+              margin: 0;
+            }
+            body {
+              margin: 0;
+              padding: 0;
+            }
+            #print-content {
+              width: 100% !important;
+              height: auto !important;
+              overflow: visible !important;
+            }
+          }
+        `}
+      </style>
+
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onResize={handleSidebarResize} />
+      {/* floating logo removed per user request */}
+      
+      <div 
+        id="print-content" 
+        className="flex-1 flex flex-col min-h-0 overflow-hidden relative"
+        style={isAr ? { marginRight: 'calc(var(--sidebar-width))' } : { marginLeft: 'calc(var(--sidebar-width))' }}
+      >
+        {/* Fixed Header - Starts after Sidebar */}
+        <div 
+          className="z-[60] bg-[var(--bg)] shrink-0 shadow-sm" 
+          ref={headerRef}
+        >
+          <TopBar onOpenChat={onOpenChat} />
+          
+          {/* Filters Bar with Toggle */}
+          <div className={`relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}>
+            {!isFiltersBarHidden && <SubHeader />}
+            <button 
+              onClick={() => setIsFiltersBarHidden(!isFiltersBarHidden)}
+              className={`absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
+                ${isFiltersBarHidden ? 'h-8 top-1/2 -translate-y-1/2 rounded-md' : 'h-full'}
+                rtl:right-0 rtl:border-l ltr:left-0 ltr:border-r`}
+              title={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
+            >
+              <div className="transition-transform duration-150 group-hover:scale-125">
+                {isFiltersBarHidden ? <ChevronDown size={14} strokeWidth={3} /> : <ChevronUp size={14} strokeWidth={3} />}
+              </div>
+            </button>
+          </div>
+
+        </div>
+
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+
+          <main 
+            className={`flex-1 min-h-0 ${activeTab === 'pos' && isFullScreenView ? 'overflow-hidden pb-0' : 'overflow-y-auto pb-4'} scrollbar-left custom-scrollbar icon-custom-size flex flex-col`}
+            style={{
+              minHeight: 0,
+              maxHeight: 'none',
+              fontFamily: settings.pageFont || 'sans-serif',
+              fontSize: Math.max(settings.pageFontSize, 14),
+              color: settings.pageFontColor
+            } as React.CSSProperties}
+          >
+            <div style={{ minHeight: 0 }} className="flex-1 flex flex-col w-full px-2 pt-1 relative">
+              <ErrorBoundary key={activeTab}>
+                <div key={activeTab} className="flex-1 min-h-0 flex flex-col">
+                  <Suspense fallback={<PageLoader />}>
+                    {renderContent}
+                  </Suspense>
+                </div>
+              </ErrorBoundary>
+            </div>
+          </main>
+          <RunningOrdersTicker />
+        </div>
+      </div>
+
+      <HiddenPrinter />
+      {previewData?.type && previewData.type !== 'image' && activeTab !== 'preview' && (
+        <Suspense fallback={null}><Preview overlayMode /></Suspense>
+      )}
+      <QuotationEmailAutomator />
+      <ConfirmDialog
+        isOpen={confirmState.isOpen}
+        title={confirmState.title}
+        message={confirmState.message}
+        type={confirmState.type}
+        isAr={isAr}
+        showInput={confirmState.showInput}
+        inputPlaceholder={confirmState.inputPlaceholder}
+        inputRequired={confirmState.inputRequired}
+        initialValue={confirmState.initialValue}
+        inputType={confirmState.inputType}
+        confirmText={confirmState.confirmText}
+        cancelText={confirmState.cancelText}
+        brandLogo={settings.developerLogo || settings.logo}
+        onConfirm={(val) => {
+          confirmState.resolve(true, val);
+          setConfirmState(prev => ({ ...prev, isOpen: false }));
+        }}
+        onCancel={() => {
+          confirmState.resolve(false);
+          setConfirmState(prev => ({ ...prev, isOpen: false }));
+        }}
+      />
+    </div>
+  );
+};

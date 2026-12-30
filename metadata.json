@@ -1,0 +1,8 @@
+{
+  "name": "Zanoun",
+  "description": "A production and cost management system for all factories, designed by Zanoun Systems, featuring automated server and database setup, production process tracking, price quotation issuance, cost estimation, invoicing, human resources management, and comprehensive cloud control settings.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

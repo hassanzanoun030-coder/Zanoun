@@ -1,0 +1,67 @@
+{
+  "appId": "com.zanoun.server",
+  "productName": "Zanoun Server",
+  "extraMetadata": {
+    "main": "main-server.cjs"
+  },
+  "directories": {
+    "output": "release-server",
+    "buildResources": "build"
+  },
+  "electronDist": "node_modules/electron/dist",
+  "asar": true,
+  "asarUnpack": [
+    "preload.cjs",
+    "assets/*.ico"
+  ],
+  "files": [
+    "dist/**/*",
+    "src/server/**/*",
+    "src/shared/**/*",
+    "accounting/**/*",
+    "node_modules/**/*",
+    "public/locales/**/*",
+    "assets/**/*",
+    "server.js",
+    "server.mjs",
+    "main-server.cjs",
+    "emergency-controls.cjs",
+    "rememberedCredentials.cjs",
+    "preload.cjs",
+    "package.json"
+  ],
+  "extraResources": [
+    "embedded_node",
+    "server.mjs",
+    "server.js",
+    {
+      "from": "assets/ZANOUN_Premium_Desktop_Icon.ico",
+      "to": "icon.ico"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "assets/ZANOUN_Premium_Desktop_Icon.ico",
+    "signAndEditExecutable": true
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Zanoun Server",
+    "installerIcon": "assets/ZANOUN_Premium_Desktop_Icon.ico",
+    "installerHeaderIcon": "assets/ZANOUN_Premium_Desktop_Icon.ico",
+    "installerHeader": "build/installer-header.bmp",
+    "installerSidebar": "build/installer-sidebar.bmp",
+    "uninstallerSidebar": "build/installer-sidebar.bmp",
+    "uninstallerIcon": "assets/ZANOUN_Premium_Desktop_Icon.ico",
+    "include": "build/installer.nsh"
+  },
+  "artifactName": "Zanoun-Server-Setup-${version}.exe"
+}

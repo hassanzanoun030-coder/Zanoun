@@ -1,0 +1,8 @@
+allowBuilds:
+  '@google/genai': false
+  core-js: false
+  electron: true
+  electron-winstaller: false
+  esbuild: false
+  protobufjs: false
+  tesseract.js: set this to true or false

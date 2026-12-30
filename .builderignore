@@ -1,0 +1,3 @@
+# Exclude runtime Electron user data from packaging
+.electron-user-data
+**/.electron-user-data/**

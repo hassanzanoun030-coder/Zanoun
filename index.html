@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- إصلاح viewport للشاشات المختلفة -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="theme-color" content="#702638">
+    <title>Zanoun</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+    <link rel="manifest" href="/manifest.json" />
+    <style>
+      #startup-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: #f4f1ec;
+        font-family: Arial, sans-serif;
+        direction: rtl;
+      }
+      .startup-card {
+        display: flex;
+        width: min(100%, 390px);
+        flex-direction: column;
+        align-items: center;
+        border: 1px solid rgba(112, 38, 56, 0.1);
+        border-radius: 28px;
+        padding: 34px 30px;
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 24px 70px rgba(74, 38, 34, 0.12);
+        text-align: center;
+      }
+      .startup-logo {
+        width: 144px;
+        height: 88px;
+        margin-bottom: 12px;
+        border-radius: 16px;
+        padding: 8px;
+        background: #fff;
+        object-fit: contain;
+      }
+      .startup-spinner {
+        width: 32px;
+        height: 32px;
+        margin-bottom: 18px;
+        border: 3px solid rgba(112, 38, 56, 0.14);
+        border-top-color: #702638;
+        border-radius: 50%;
+        animation: startup-spin 0.85s linear infinite;
+      }
+      .startup-title {
+        margin: 0;
+        color: #3a2429;
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .startup-message {
+        margin: 8px 0 22px;
+        color: #75686a;
+        font-size: 13px;
+      }
+      .startup-progress {
+        width: 100%;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: rgba(112, 38, 56, 0.1);
+      }
+      .startup-progress::after {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #702638, #d5b58c);
+        content: "";
+        animation: startup-progress 1.5s ease-in-out infinite;
+      }
+      @keyframes startup-spin {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes startup-progress {
+        from { transform: translateX(260%); }
+        to { transform: translateX(-260%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .startup-spinner, .startup-progress::after { animation-duration: 3s; }
+      }
+    </style>
+    <!-- إزالة Google Fonts - سنستخدم خطوط محلية -->
+  </head>
+  <body>
+    <div id="root">
+      <div id="startup-splash" role="status" aria-live="polite">
+        <div class="startup-card">
+          <img class="startup-logo" src="./logo.png" alt="Zanoun" />
+          <div class="startup-spinner" aria-hidden="true"></div>
+          <h1 class="startup-title">جارٍ تهيئة النظام</h1>
+          <p class="startup-message">يتم تجهيز مساحة العمل...</p>
+          <div class="startup-progress" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/index.tsx"></script>
+    <script>
+      // Skip service worker registration in Electron and during local dev (HTTP localhost)
+      if (
+        'serviceWorker' in navigator &&
+        typeof window !== 'undefined' &&
+        !window.electronAPI &&
+        // only register in secure contexts (https) and when not running on localhost
+        (location.protocol === 'https:' || (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1'))
+      ) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js');
+        });
+      }
+    </script>
+  </body>
+</html>

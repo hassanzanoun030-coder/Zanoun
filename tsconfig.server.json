@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsserver.tsbuildinfo",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "noEmit": false,
+    "outDir": ".",
+    "declaration": false,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true
+  },
+  "include": ["server.ts"],
+  "exclude": ["node_modules", "dist", "src"]
+}

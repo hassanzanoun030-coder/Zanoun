@@ -1,0 +1,36 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+release
+release-*/
+*.local
+ .electron-user-data
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Zanoun private and runtime data
+.zanoun/
+server-sessions.json
+shared_database.json
+license_data.json
+server_config.json
+rememberedCredentials.cjs
+.env
+.env.*
+!.env.example
+
+# Private application settings
+default_settings.json

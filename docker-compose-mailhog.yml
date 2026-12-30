@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # Mailhog - Local SMTP and Web UI for email testing
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: factorycore-mailhog
+    ports:
+      # SMTP Port (used by the app)
+      - "1025:1025"
+      # Web UI (for viewing emails)
+      - "8025:8025"
+    environment:
+      # Optional: Set outgoing SMTP relay
+      MH_OUTGOING_SMTP: ""
+    volumes:
+      # Optional: Persist emails (comment out if not needed)
+      # - mailhog_data:/tmp/mailhog
+    networks:
+      - factorycore-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8025"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  mailhog_data:
+    driver: local
+
+networks:
+  factorycore-network:
+    driver: bridge

@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "./dist/shared",
+    "module": "ESNext",
+    "allowImportingTsExtensions": false,
+    "ignoreDeprecations": "5.0"
+  },
+  "include": ["src/shared/*.ts"]
+}

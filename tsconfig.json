@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@root/*": ["./*"],
+      "@services/*": ["src/services/*"],
+      "@components/*": ["src/components/*"]
+    },
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "ignoreDeprecations": "5.0",
+    "noEmit": true
+  },
+  "include": ["src/**/*", "*.ts", "*.tsx", "server.ts", "main.cjs"],
+  "exclude": ["node_modules", "release", "dist", "DEFAULT_SOUNDS_EXAMPLES.tsx", "SOUND_INTEGRATION_EXAMPLES.tsx", "debug-parse.ts"]
+}
