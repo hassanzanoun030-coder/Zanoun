@@ -197,7 +197,7 @@ export default function Login() {
 
   const onManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    handleLoginLogic(username, password, false, rememberMe);
+    handleServerLogin(username, password, false, rememberMe);
   };
 
   const handleRememberMeChange = (checked: boolean) => {
@@ -511,35 +511,30 @@ export default function Login() {
             )}
           </AnimatePresence>
 
-          {/* Local login (without server) - original submit */}
+          {/* Server-based login - default and primary */}
           <button
             type="submit"
             disabled={isLoading}
-            className={`w-full p-4 mb-3 rounded-2xl bg-blue-600 text-white font-black text-lg shadow-lg shadow-blue-600/20 transition-all relative overflow-hidden flex items-center justify-center gap-3 hover:bg-blue-700 ${isLoading ? 'opacity-80' : ''}`}
+            className={`w-full p-4 rounded-2xl bg-blue-600 text-white font-black text-lg shadow-lg shadow-blue-600/20 transition-all relative overflow-hidden flex items-center justify-center gap-3 hover:bg-blue-700 ${isLoading ? 'opacity-80' : ''}`}
           >
-            {isLoading ? (
-              <div>
-                <Cpu size={22} />
-              </div>
-            ) : (
-              <>{t('login_local') || t('login_button')} <ShieldCheck size={22} /></>
-            )}
+            {isLoading ? <Cpu size={22} /> : <>{t('login_with_server')} <ShieldCheck size={22} /></>}
           </button>
 
-          {/* Server-based login button */}
+          {/* Local login - available with an explicit warning */}
           <button
             type="button"
-            onClick={() => handleServerLogin()}
             disabled={isLoading}
-            className={`w-full p-4 rounded-2xl border border-blue-200 bg-blue-50 text-blue-700 font-black text-lg shadow-sm transition-all relative overflow-hidden flex items-center justify-center gap-3 hover:bg-blue-100 ${isLoading ? 'opacity-80' : ''}`}
+            onClick={() => {
+              const message = isAr
+                ? 'تنبيه: الدخول بالبيانات المحلية يستخدم قاعدة بيانات خاصة بهذا المتصفح، ولن تتم مشاركة التغييرات مع الأجهزة أو المتصفحات الأخرى. هل تريد المتابعة؟'
+                : 'Warning: Local login uses a database stored in this browser. Changes will not be shared with other devices or browsers. Do you want to continue?';
+              if (window.confirm(message)) {
+                handleLoginLogic(username, password, false, rememberMe);
+              }
+            }}
+            className={`w-full p-3 rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-3 hover:bg-amber-100 ${isLoading ? 'opacity-80' : ''}`}
           >
-            {isLoading ? (
-              <div>
-                <Cpu size={22} />
-              </div>
-            ) : (
-              <>{t('login_with_server')} <ShieldCheck size={22} /></>
-            )}
+            {t('login_local') || t('login_button')}
           </button>
 
           <div className="flex items-center gap-3 mt-6">
