@@ -5760,7 +5760,7 @@ table[data-app-table-numbered="true"] > tfoot > tr::before {
   height: 24px !important;
 }
 
-@media (min-width: 768px) and (max-width: 1024px) {
+@media (min-width: 768px) and (max-width: 1024px) and (min-height: 501px) {
   .app-shell,
   .app-settings-shell {
     height: 100dvh;
@@ -5897,7 +5897,7 @@ table[data-app-table-numbered="true"] > tfoot > tr::before {
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
   .app-shell,
   .app-settings-shell {
     height: 100dvh;

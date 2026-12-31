@@ -282,12 +282,43 @@ export default function Login() {
       }
 
       clearClientSession();
-      if (!isAuto) setError(t('login_error'));
+      if (!resp) {
+        if (!isAuto) {
+          setError(isAr
+            ? 'تعذر الاتصال بالسيرفر. تحقق من اتصال الشبكة وحالة السيرفر ثم أعد المحاولة.'
+            : 'Could not reach the server. Check your connection and server status, then try again.');
+        }
+        return;
+      }
+
+      if (resp.status === 401) {
+        if (!isAuto) {
+          try {
+            const localUser = await dbService.login(loginUsername.trim(), loginPassword);
+            setError(localUser
+              ? isAr
+                ? 'بيانات الدخول صحيحة محليًا، لكن الحساب غير مهيأ على السيرفر أو كلمة مروره غير متزامنة. اطلب من مدير السيرفر تهيئة الحساب في قاعدة بيانات السيرفر.'
+                : 'These credentials work locally, but the account is not provisioned on the server or its password differs. Ask the server administrator to provision the account.'
+              : t('login_error'));
+          } catch (localLoginError) {
+            console.warn('Could not verify the credentials against local data after server login was rejected.', localLoginError);
+            setError(t('login_error'));
+          }
+        }
+        return;
+      }
+
+      if (!isAuto) {
+        setError(isAr
+          ? 'تعذر تسجيل الدخول إلى بيانات السيرفر. حاول مرة أخرى أو تحقق من حالة قاعدة بيانات السيرفر.'
+          : 'Could not sign in to server data. Try again or check the server database status.');
+      }
     } finally {
       setIsLoading(false);
     }
   }, [
     customServerIP,
+    isAr,
     i18n.language,
     persistRememberedPassword,
     rememberMe,
