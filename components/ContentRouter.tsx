@@ -110,6 +110,13 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
+  const horizontalTouchRef = useRef<{
+    container: HTMLElement;
+    startX: number;
+    startY: number;
+    lastX: number;
+    axis: 'x' | 'y' | null;
+  } | null>(null);
   useEffect(() => {
     const closeMenuOnDesktop = () => {
       if (window.innerWidth >= 768) setIsMobileMenuOpen(false);
@@ -122,6 +129,82 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
     return () => {
       window.removeEventListener('resize', closeMenuOnDesktop);
       window.removeEventListener('keydown', closeMenuOnEscape);
+    };
+  }, []);
+  useEffect(() => {
+    const handleTouchStart = (event: TouchEvent) => {
+      horizontalTouchRef.current = null;
+      if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
+
+      const target = event.target;
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+
+      const main = target.closest<HTMLElement>('.app-shell main, .app-settings-shell main');
+      if (!main) return;
+
+      let container: HTMLElement | null = null;
+      let current: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
+      while (current && main.contains(current)) {
+        const overflowX = window.getComputedStyle(current).overflowX;
+        if (
+          current.scrollWidth > current.clientWidth + 1 &&
+          (overflowX === 'auto' || overflowX === 'scroll')
+        ) {
+          container = current;
+          break;
+        }
+        if (current === main) break;
+        current = current.parentElement;
+      }
+
+      if (!container && main.scrollWidth > main.clientWidth + 1) {
+        container = main;
+      }
+      if (!container) return;
+
+      const touch = event.touches[0];
+      horizontalTouchRef.current = {
+        container,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        lastX: touch.clientX,
+        axis: null,
+      };
+    };
+
+    const handleTouchMove = (event: TouchEvent) => {
+      const gesture = horizontalTouchRef.current;
+      if (!gesture || event.touches.length !== 1) return;
+
+      const touch = event.touches[0];
+      const deltaX = touch.clientX - gesture.startX;
+      const deltaY = touch.clientY - gesture.startY;
+
+      if (!gesture.axis && Math.max(Math.abs(deltaX), Math.abs(deltaY)) > 8) {
+        gesture.axis = Math.abs(deltaX) > Math.abs(deltaY) * 1.1 ? 'x' : 'y';
+      }
+
+      if (gesture.axis === 'x') {
+        if (event.cancelable) event.preventDefault();
+        gesture.container.scrollLeft -= touch.clientX - gesture.lastX;
+      }
+
+      gesture.lastX = touch.clientX;
+    };
+
+    const clearTouchGesture = () => {
+      horizontalTouchRef.current = null;
+    };
+
+    document.addEventListener('touchstart', handleTouchStart, { passive: true });
+    document.addEventListener('touchmove', handleTouchMove, { passive: false });
+    document.addEventListener('touchend', clearTouchGesture, { passive: true });
+    document.addEventListener('touchcancel', clearTouchGesture, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', handleTouchStart);
+      document.removeEventListener('touchmove', handleTouchMove);
+      document.removeEventListener('touchend', clearTouchGesture);
+      document.removeEventListener('touchcancel', clearTouchGesture);
     };
   }, []);
 
