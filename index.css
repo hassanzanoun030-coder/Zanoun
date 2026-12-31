@@ -6267,10 +6267,17 @@ table[data-app-table-numbered="true"] > tfoot > tr::before {
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1366px), (pointer: coarse) {
+  .app-shell #print-content,
+  .app-settings-shell #print-content,
+  .app-shell main,
+  .app-settings-shell main,
+  .app-page-transition {
+    min-width: 0;
+  }
+
   .app-shell main,
   .app-settings-shell main {
-    min-width: 0;
     overflow-x: auto;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -6279,16 +6286,21 @@ table[data-app-table-numbered="true"] > tfoot > tr::before {
   }
 
   .app-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]),
-  .app-settings-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]) {
+  .app-settings-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]),
+  .app-shell main :is(div, section):has(> table),
+  .app-settings-shell main :is(div, section):has(> table) {
     min-width: 0;
     max-width: 100%;
+    overflow-x: auto;
     overscroll-behavior-x: contain;
     touch-action: pan-x pan-y;
     -webkit-overflow-scrolling: touch;
   }
 
   .app-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]) table,
-  .app-settings-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]) table {
+  .app-settings-shell main :is([class~="overflow-x-auto"], [class~="overflow-auto"]) table,
+  .app-shell main :is(div, section):has(> table) > table,
+  .app-settings-shell main :is(div, section):has(> table) > table {
     width: max-content;
     min-width: 100%;
   }
