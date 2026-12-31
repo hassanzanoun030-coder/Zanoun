@@ -297,12 +297,12 @@ table[data-production-section-orders] .section-order-meta-cell {
   font-display: swap;
 }
 
-/* Responsive scale for top/filter/title bars to shrink contents on small screens.
-   Use a viewport-based computed scale so content fits on a single row without wrapping. */
+/* Keep toolbar scaling bounded; narrower layouts should wrap or scroll instead of
+   shrinking controls until they are difficult to read or tap. */
 :root {
-  --topbar-scale: clamp(0.6, calc(100vw / 1400), 1);
-  --filterbar-scale: clamp(0.6, calc(100vw / 1200), 1);
-  --titlebar-scale: clamp(0.7, calc(100vw / 1400), 1);
+  --topbar-scale: clamp(0.85, calc(100vw / 1400), 1);
+  --filterbar-scale: clamp(0.85, calc(100vw / 1200), 1);
+  --titlebar-scale: clamp(0.85, calc(100vw / 1400), 1);
 }
 
 /* Fallback styles when backdrop-filter or GPU-accelerated blur/shadow features
@@ -3541,8 +3541,8 @@ button, .btn, .icon-label, .ui-font {
 }
 
 .preview-print-source {
-  left: 0;
-  visibility: hidden;
+  left: -20000px;
+  visibility: visible;
 }
 
 .preview-loading {
@@ -5725,5 +5725,570 @@ table[data-app-table-numbered="true"] > tfoot > tr::before {
   [class~="text-purple-900"]
 ) {
   color: var(--zanoun-on-dark) !important;
+}
+
+.mobile-nav-toggle,
+.mobile-sidebar-backdrop {
+  display: none;
+}
+
+.app-sidebar[data-sidebar-collapsed="true"] {
+  width: 68px !important;
+  min-width: 68px !important;
+}
+
+.app-sidebar[data-sidebar-collapsed="true"] #app-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.app-sidebar[data-sidebar-collapsed="true"] #app-sidebar-nav > button {
+  width: 48px !important;
+  min-width: 48px !important;
+  max-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  flex: 0 0 48px;
+  justify-content: center !important;
+  padding-inline: 0 !important;
+  border-radius: 14px !important;
+}
+
+.app-sidebar[data-sidebar-collapsed="true"] #app-sidebar-nav > button > div:first-child svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+@media (min-width: 768px) and (max-width: 1024px) {
+  .app-shell,
+  .app-settings-shell {
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+
+  .app-shell > .app-sidebar {
+    width: 76px !important;
+    min-width: 76px !important;
+  }
+
+  .app-sidebar > div:first-of-type {
+    display: none !important;
+  }
+
+  .app-sidebar > div:nth-of-type(2) {
+    height: auto !important;
+    margin-block: 4px !important;
+    opacity: 1 !important;
+  }
+
+  .app-sidebar .sidebar-brand-logo {
+    width: 42px;
+  }
+
+  #app-sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #app-sidebar-nav > button {
+    width: 48px !important;
+    min-width: 48px !important;
+    max-width: 48px !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    padding-inline: 0 !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    flex: 0 0 48px;
+    border-radius: 14px !important;
+  }
+
+  #app-sidebar-nav > button > div:first-child svg {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  #app-sidebar-nav > button > span:not(.absolute),
+  #app-sidebar-nav > button .font-black.truncate {
+    display: none !important;
+  }
+
+  .app-sidebar > button[aria-controls="app-sidebar-nav"] {
+    display: none;
+  }
+
+  .app-shell #print-content {
+    margin-left: 76px !important;
+    margin-right: 0 !important;
+  }
+
+  .app-shell[dir="rtl"] #print-content {
+    margin-left: 0 !important;
+    margin-right: 76px !important;
+  }
+
+  .fc-topbar {
+    height: 56px !important;
+    min-height: 56px;
+  }
+
+  .fc-topbar .bar-inner {
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    transform: none !important;
+    scrollbar-width: none;
+  }
+
+  .fc-topbar .bar-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fc-topbar .topbar-date-time-group,
+  .fc-topbar .topbar-flat-info,
+  .fc-topbar .topbar-window-controls,
+  .fc-topbar .topbar-online-user-count {
+    display: none !important;
+  }
+
+  .fc-subheader {
+    height: auto !important;
+    min-height: 44px !important;
+  }
+
+  .fc-subheader .bar-inner {
+    height: auto !important;
+    min-height: 44px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px !important;
+    transform: none !important;
+  }
+
+  .fc-subheader .fc-titlebar-inline {
+    flex: 1 1 30%;
+    min-width: 120px;
+    transform: none;
+  }
+
+  .fc-subheader .fc-subheader-actions {
+    flex: 0 1 auto;
+    max-width: 100%;
+    overflow-x: auto;
+    gap: 4px;
+  }
+
+  .fc-subheader .fc-subheader-page-tools {
+    order: 2;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+
+  .fc-subheader .fc-toolbar-action,
+  .fc-subheader .filter-item-height {
+    min-height: 38px;
+  }
+
+  .app-shell main {
+    overflow-x: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell,
+  .app-settings-shell {
+    height: 100dvh;
+    min-height: 100dvh;
+  }
+
+  .app-shell > .app-sidebar {
+    top: 0 !important;
+    height: 100dvh !important;
+    width: min(86vw, 320px) !important;
+    min-width: min(86vw, 320px) !important;
+    z-index: 90 !important;
+    transform: translateX(-105%);
+    transition: transform 220ms ease;
+    box-shadow: 0 18px 48px rgba(21, 28, 38, 0.24);
+  }
+
+  .app-shell[dir="rtl"] > .app-sidebar {
+    transform: translateX(105%);
+  }
+
+  .app-shell > .app-sidebar[data-mobile-open="true"],
+  .app-shell[dir="rtl"] > .app-sidebar[data-mobile-open="true"] {
+    transform: translateX(0);
+  }
+
+  .mobile-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: block;
+    border: 0;
+    background: rgba(15, 23, 42, 0.46);
+    backdrop-filter: blur(2px);
+  }
+
+  .app-sidebar > button[aria-controls="app-sidebar-nav"] {
+    top: 8px !important;
+    inset-inline-end: 8px !important;
+    inset-inline-start: auto !important;
+    width: 42px;
+    height: 42px;
+    transform: none !important;
+    border-radius: 12px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .app-sidebar #app-sidebar-nav > button {
+    height: 44px !important;
+    min-height: 44px !important;
+    margin-block: 4px;
+    touch-action: manipulation;
+  }
+
+  .app-shell #print-content {
+    width: 100%;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  .fc-topbar {
+    height: 54px !important;
+    min-height: 54px;
+  }
+
+  .fc-topbar .bar-inner {
+    height: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-inline: 6px !important;
+    transform: none !important;
+    scrollbar-width: none;
+  }
+
+  .fc-topbar .bar-inner::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex !important;
+    flex: 0 0 42px;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    border: 1px solid rgba(112, 38, 56, 0.16);
+    border-radius: 13px;
+    background: #fff;
+    color: var(--zanoun-primary);
+    touch-action: manipulation;
+  }
+
+  .mobile-nav-toggle-floating {
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top));
+    inset-inline-start: 8px;
+    z-index: 75;
+  }
+
+  .fc-topbar .topbar-time-work-panels,
+  .fc-topbar .topbar-date-time-group,
+  .fc-topbar .topbar-shift-overtime-group,
+  .fc-topbar .topbar-status-panel,
+  .fc-topbar .topbar-flat-info,
+  .fc-topbar .topbar-window-controls,
+  .fc-topbar .topbar-online-user-count {
+    display: none !important;
+  }
+
+  .fc-topbar .topbar-control-group {
+    flex: 0 0 auto;
+    gap: 3px;
+    margin-inline: 0 !important;
+    padding-inline: 0 !important;
+    border: 0 !important;
+  }
+
+  .fc-topbar .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+  }
+
+  .fc-subheader {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .fc-subheader .bar-inner {
+    display: flex;
+    height: auto !important;
+    min-height: 44px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 8px !important;
+    transform: none !important;
+  }
+
+  .fc-subheader .fc-titlebar-inline {
+    order: 0;
+    flex: 1 1 30%;
+    min-width: 100px;
+    transform: none;
+  }
+
+  .fc-subheader .fc-subheader-actions {
+    order: 1;
+    flex: 0 1 auto;
+    max-width: 62%;
+    min-width: 0;
+    gap: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .fc-subheader .fc-subheader-actions::-webkit-scrollbar,
+  .fc-subheader .fc-subheader-page-tools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fc-subheader .fc-subheader-page-tools {
+    order: 2;
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 6px;
+    padding-block: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .fc-subheader .fc-subheader-page-tools > *,
+  .fc-subheader .fc-subheader-actions > * {
+    flex: 0 0 auto;
+  }
+
+  .fc-subheader .fc-toolbar-action,
+  .fc-subheader .filter-item-height,
+  .fc-subheader .fc-filter-add-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .app-shell main {
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-settings-shell main {
+    min-height: 0 !important;
+    max-height: none !important;
+    padding-inline: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .login-screen {
+    min-height: 100dvh;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .login-card {
+    max-height: calc(100dvh - 24px);
+    margin-block: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .login-brand > div {
+    width: 116px !important;
+  }
+
+  .login-form button {
+    min-height: 44px;
+  }
+
+  .login-form input:not([type="checkbox"]) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 1024px) {
+  body {
+    font-size: max(14px, var(--font-size, 14px));
+  }
+
+  .app-shell main .icon-custom-size svg.lucide,
+  .app-settings-shell main .icon-custom-size svg.lucide {
+    width: clamp(18px, var(--page-icon-size, 20px), 24px) !important;
+    height: clamp(18px, var(--page-icon-size, 20px), 24px) !important;
+    flex-shrink: 0;
+  }
+
+  .app-shell main :is([class*="gap-8"], [class*="gap-10"], [class*="gap-12"]),
+  .app-settings-shell main :is([class*="gap-8"], [class*="gap-10"], [class*="gap-12"]) {
+    gap: clamp(8px, 1.8vw, 16px) !important;
+  }
+
+  .app-shell main :is(
+    [class*="grid-cols-3"],
+    [class*="grid-cols-4"],
+    [class*="grid-cols-5"],
+    [class*="grid-cols-6"],
+    [class*="grid-cols-7"],
+    [class*="grid-cols-8"],
+    [class*="grid-cols-9"],
+    [class*="grid-cols-10"],
+    [class*="grid-cols-11"],
+    [class*="grid-cols-12"]
+  ),
+  .app-settings-shell main :is(
+    [class*="grid-cols-3"],
+    [class*="grid-cols-4"],
+    [class*="grid-cols-5"],
+    [class*="grid-cols-6"],
+    [class*="grid-cols-7"],
+    [class*="grid-cols-8"],
+    [class*="grid-cols-9"],
+    [class*="grid-cols-10"],
+    [class*="grid-cols-11"],
+    [class*="grid-cols-12"]
+  ) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+    gap: clamp(8px, 1.8vw, 16px) !important;
+  }
+
+  .app-shell main [class*="grid-cols-"] > *,
+  .app-settings-shell main [class*="grid-cols-"] > * {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .app-shell main :is(input:not([type="checkbox"]), select, textarea),
+  .app-settings-shell main :is(input:not([type="checkbox"]), select, textarea) {
+    min-height: 40px;
+    font-size: max(16px, 1em);
+  }
+
+  .app-shell main :is(button, [role="button"]):not(table *),
+  .app-settings-shell main :is(button, [role="button"]):not(table *) {
+    min-height: 40px;
+  }
+
+  .app-shell main table :is(button, [role="button"]),
+  .app-settings-shell main table :is(button, [role="button"]) {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .app-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[9px]"],
+  .app-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[10px]"],
+  .app-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[11px]"],
+  .app-settings-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[9px]"],
+  .app-settings-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[10px]"],
+  .app-settings-shell main :not(.a4-page *):not(.pdf-page *):not(.print-view-container *)[class~="text-[11px]"] {
+    font-size: 12px !important;
+    line-height: 1.35;
+  }
+
+  .app-shell main :is([class*="p-8"], [class*="p-10"], [class*="p-12"]),
+  .app-settings-shell main :is([class*="p-8"], [class*="p-10"], [class*="p-12"]) {
+    padding: clamp(12px, 2vw, 20px) !important;
+  }
+
+  .app-shell main :is([class*="px-8"], [class*="px-10"], [class*="px-12"]),
+  .app-settings-shell main :is([class*="px-8"], [class*="px-10"], [class*="px-12"]) {
+    padding-inline: clamp(12px, 2vw, 20px) !important;
+  }
+
+  .app-shell main :is([class*="py-8"], [class*="py-10"], [class*="py-12"]),
+  .app-settings-shell main :is([class*="py-8"], [class*="py-10"], [class*="py-12"]) {
+    padding-block: clamp(12px, 2vw, 20px) !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell main :is(
+    [class*="grid-cols-3"],
+    [class*="grid-cols-4"],
+    [class*="grid-cols-5"],
+    [class*="grid-cols-6"],
+    [class*="grid-cols-7"],
+    [class*="grid-cols-8"],
+    [class*="grid-cols-9"],
+    [class*="grid-cols-10"],
+    [class*="grid-cols-11"],
+    [class*="grid-cols-12"]
+  ),
+  .app-settings-shell main :is(
+    [class*="grid-cols-3"],
+    [class*="grid-cols-4"],
+    [class*="grid-cols-5"],
+    [class*="grid-cols-6"],
+    [class*="grid-cols-7"],
+    [class*="grid-cols-8"],
+    [class*="grid-cols-9"],
+    [class*="grid-cols-10"],
+    [class*="grid-cols-11"],
+    [class*="grid-cols-12"]
+  ) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)) !important;
+    gap: clamp(8px, 2.5vw, 12px) !important;
+  }
+
+  .app-shell main :is(button, [role="button"]):not(table *),
+  .app-settings-shell main :is(button, [role="button"]):not(table *) {
+    min-height: 44px;
+  }
+
+  .app-shell main :is(input:not([type="checkbox"]), select, textarea),
+  .app-settings-shell main :is(input:not([type="checkbox"]), select, textarea) {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-shell main,
+  .app-settings-shell main {
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@keyframes app-page-enter {
+  from {
+    opacity: 0.94;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.app-page-transition {
+  animation: app-page-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

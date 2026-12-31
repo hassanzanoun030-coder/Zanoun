@@ -14,7 +14,7 @@ interface ExpandableSearchProps {
 }
 
 /** Shared search icon: collapsed neu button, expands to an input that turns blue while searching. */
-const ExpandableSearch: React.FC<ExpandableSearchProps> = ({ value, onChange, placeholder, className = '', defaultExpanded = true }) => {
+const ExpandableSearch: React.FC<ExpandableSearchProps> = ({ value, onChange, placeholder, className = '', defaultExpanded = false }) => {
   const { settings } = useApp();
   const searchHost = useContext(SubHeaderSearchContext);
   const isAr = settings.language === 'ar';

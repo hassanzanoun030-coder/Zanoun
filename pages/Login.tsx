@@ -422,20 +422,24 @@ export default function Login() {
   };
 
   return (
-    <div className="window-drag-surface h-full flex items-center justify-center bg-[#eaf2ff] p-4 overflow-hidden relative" style={{ WebkitAppRegion: 'drag' as any }}>
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="login-screen window-drag-surface flex h-full min-h-[100dvh] items-start justify-center overflow-y-auto overflow-x-hidden bg-[#eaf2ff] p-3 relative sm:items-center sm:p-4"
+      style={{ WebkitAppRegion: 'drag' as any }}
+    >
       <WindowControls />
       <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full bg-blue-100 opacity-30 blur-3xl" />
       <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full bg-indigo-100 opacity-30 blur-3xl" />
 
-      <div className="w-full max-w-md p-10 neu-flat rounded-[40px] border border-white/40 relative z-10">
-        <div className="flex flex-col items-center mb-10 text-center">
+      <div className="login-card w-full max-w-md p-5 neu-flat rounded-[28px] border border-white/40 relative z-10 sm:rounded-[40px] sm:p-10">
+        <div className="login-brand flex flex-col items-center mb-5 text-center sm:mb-10">
           <ZLogo size={160} />
         </div>
 
-        <form onSubmit={onManualSubmit} autoComplete="on" className="space-y-8">
-          <div className="space-y-5">
+        <form onSubmit={onManualSubmit} autoComplete="on" className="login-form space-y-6 sm:space-y-8">
+          <div className="space-y-4 sm:space-y-5">
             <div className="relative group">
-              <span className="absolute inset-y-0 left-4 flex items-center text-gray-400 group-focus-within:text-blue-500 transition-colors">
+              <span className="absolute inset-y-0 start-4 flex items-center text-gray-400 group-focus-within:text-blue-500 transition-colors">
                 <UserIcon size={20} />
               </span>
               <input
@@ -443,7 +447,7 @@ export default function Login() {
                 name="username"
                 autoComplete="username"
                 placeholder={t('login_username_placeholder')}
-                className="w-full p-4 pl-12 neu-inset rounded-2xl outline-none text-gray-700 font-black text-base focus:ring-4 focus:ring-blue-400/5 transition-all border-none"
+                className="w-full p-4 ps-12 pe-4 neu-inset rounded-2xl outline-none text-gray-700 font-black text-base focus:ring-4 focus:ring-blue-400/5 transition-all border-none"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
@@ -451,7 +455,7 @@ export default function Login() {
             </div>
 
             <div className="relative group">
-              <span className="absolute inset-y-0 left-4 flex items-center text-gray-400 group-focus-within:text-blue-500 transition-colors">
+              <span className="absolute inset-y-0 start-4 flex items-center text-gray-400 group-focus-within:text-blue-500 transition-colors">
                 <Lock size={20} />
               </span>
               <input
@@ -459,7 +463,7 @@ export default function Login() {
                 name="password"
                 autoComplete="current-password"
                 placeholder={t('login_password_placeholder')}
-                className="w-full p-4 pl-12 neu-inset rounded-2xl outline-none text-gray-700 font-black text-base focus:ring-4 focus:ring-blue-400/5 transition-all border-none"
+                className="w-full p-4 ps-12 pe-4 neu-inset rounded-2xl outline-none text-gray-700 font-black text-base focus:ring-4 focus:ring-blue-400/5 transition-all border-none"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -565,46 +569,16 @@ export default function Login() {
             </div>
           )}
 
-          {discoveryAttempted && !serverInfo && (
-            <div className="space-y-3">
-              <p className="text-sm text-red-600 text-center font-black">{t('server_not_found')}</p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder={isAr ? 'أدخل IP السيرفر (مثال 192.168.1.50)' : 'Enter server IP (e.g. 192.168.1.50)'}
-                  className="flex-1 p-3 rounded-lg border border-gray-200 outline-none"
-                  value={customServerIP}
-                  onChange={(e) => setCustomServerIP(e.target.value)}
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (customServerIP) {
-                      // Try discovery on provided IP
-                      const info = await ServerDiscovery.findServer(customServerIP);
-                      if (info) {
-                        setServerInfo(info);
-                        setLocalStorageItem('server_ip', customServerIP);
-                      } else {
-                        setError(t('server_not_found'));
-                      }
-                    } else {
-                      // No IP provided: re-run the automatic discovery
-                      retryDiscovery();
-                    }
-                  }}
-                  disabled={isLoading}
-                  className="px-4 py-3 bg-blue-600 text-white rounded-lg font-black flex items-center gap-2 disabled:opacity-60"
-                  aria-label={isAr ? 'إعادة البحث عن السيرفر' : 'Retry server discovery'}
-                >
-                  <RefreshCw size={16} />
-                  <span>{isAr ? 'إعادة البحث' : 'Retry'}</span>
-                </button>
-              </div>
-            </div>
-          )}
-
         </form>
+
+        <div className="mt-4 text-center">
+          <a
+            href="?mode=setup"
+            className="text-xs font-bold text-gray-400 transition-colors hover:text-blue-600"
+          >
+            {isAr ? 'إعداد السيرفر يدوياً' : 'Configure server manually'}
+          </a>
+        </div>
 
         <div className="text-center mt-10 pt-6 border-t border-white/20">
           <p className="text-[9px] text-gray-400 font-black uppercase tracking-[0.2em]">

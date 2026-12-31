@@ -4,6 +4,7 @@
   "description": "A production and cost management system for all factories.",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "landscape",
   "background_color": "#ffffff",
   "theme_color": "#2563eb",
   "icons": [

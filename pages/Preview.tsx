@@ -313,7 +313,7 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
       return;
     }
 
-    const element = document.getElementById('printable-content');
+    const element = printSourceRef.current ?? document.getElementById('printable-content');
     if (!element) {
       addNotification({
         title: { ar: t('error'), en: 'Error' },
@@ -892,7 +892,7 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
                 />
               </div>
             ) : previewData.type ? (
-              <div id="printable-content">
+              <div id="printable-content" ref={printSourceRef}>
                 <PrintView
                   type={previewData.type}
                   data={previewData.data}

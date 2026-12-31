@@ -27,6 +27,7 @@ const withFixture = async (
     url: string;
     databasePath: string;
     authorization: (username?: string, userId?: string, permissions?: Record<string, string>) => string;
+    adminAuthorization: () => string;
     getNotifications: () => number;
   }) => Promise<void>,
   options: FixtureOptions = {},
@@ -66,11 +67,22 @@ const withFixture = async (
         });
         return `Bearer ${session.token}`;
       },
+      adminAuthorization: () => {
+        const session = createServerSession({
+          username: 'server-owner',
+          userId: 'server-owner',
+          role: 'server-admin',
+          scope: 'server-admin',
+          permissions: {},
+        });
+        return `Bearer ${session.token}`;
+      },
       getNotifications: () => notifications,
     });
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     revokeServerSessions('client');
+    revokeServerSessions('server-admin');
     fs.rmSync(directory, { recursive: true, force: true });
   }
 };
@@ -96,6 +108,81 @@ const addProduct = (url: string, authorization: string, version: string, id: str
       data: { operation: 'add', item: { id, name: id } },
     }),
   });
+
+test('developer credentials can only be provisioned by a server admin and are stored as a password hash', async () => {
+  await withFixture(async ({ url, databasePath, authorization, adminAuthorization, getNotifications }) => {
+    const credentials = {
+      username: 'hassan zanoun',
+      password: 'developer-password-for-test',
+    };
+    const clientRequest = await fetch(`${url}/server-admin/developer-account`, {
+      method: 'POST',
+      headers: { Authorization: authorization(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials),
+    });
+    assert.equal(clientRequest.status, 401);
+
+    const adminSession = adminAuthorization();
+    const createResponse = await fetch(`${url}/server-admin/developer-account`, {
+      method: 'POST',
+      headers: { Authorization: adminSession, 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials),
+    });
+    const createResult = await createResponse.json();
+    const createdDatabase = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+    const createdUser = createdDatabase.users.find((user: { username: string }) =>
+      user.username === credentials.username
+    );
+
+    assert.equal(createResponse.status, 200);
+    assert.equal(createResult.created, true);
+    assert.equal(createdUser.role, 'hassan');
+    assert.equal(createdUser.password, undefined);
+    assert.match(createdUser.passwordHash, /^pbkdf2-sha256\$120000\$/);
+    assert.equal(JSON.stringify(createResult).includes(credentials.password), false);
+
+    const updateResponse = await fetch(`${url}/server-admin/developer-account`, {
+      method: 'POST',
+      headers: { Authorization: adminSession, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...credentials, password: 'replacement-developer-password' }),
+    });
+    const updatedUser = JSON.parse(fs.readFileSync(databasePath, 'utf8')).users.find(
+      (user: { username: string }) => user.username === credentials.username
+    );
+
+    assert.equal(updateResponse.status, 200);
+    assert.equal((await updateResponse.json()).created, false);
+    assert.equal(updatedUser.id, createdUser.id);
+    assert.notEqual(updatedUser.passwordHash, createdUser.passwordHash);
+    assert.equal(getNotifications(), 2);
+  });
+});
+
+test('developer provisioning does not promote an unrelated account using the reserved username', async () => {
+  await withFixture(async ({ url, databasePath, adminAuthorization, getNotifications }) => {
+    const database = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+    database.users.push({
+      id: 'existing-user',
+      username: 'hassan zanoun',
+      role: 'user',
+      passwordHash: 'existing-user-hash',
+    });
+    fs.writeFileSync(databasePath, JSON.stringify(database, null, 2), 'utf8');
+
+    const response = await fetch(`${url}/server-admin/developer-account`, {
+      method: 'POST',
+      headers: { Authorization: adminAuthorization(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'hassan zanoun', password: 'developer-password-for-test' }),
+    });
+    const savedDatabase = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+    const existingUser = savedDatabase.users.find((user: { id: string }) => user.id === 'existing-user');
+
+    assert.equal(response.status, 409);
+    assert.equal(existingUser.role, 'user');
+    assert.equal(existingUser.passwordHash, 'existing-user-hash');
+    assert.equal(getNotifications(), 0);
+  });
+});
 
 test('HTTP shared-data routes require a valid client session and collection permission', async () => {
   await withFixture(async ({ url, authorization }) => {

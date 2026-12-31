@@ -120,6 +120,17 @@ const translations = {
     settingsPanelTitle: 'إعدادات التطبيق',
     centralClientSettingsTitle: 'إعدادات العميل المركزية',
     centralClientSettingsHint: 'أي تعديل هنا يتم تطبيقه مباشرة على تطبيقات العميل المتصلة',
+    developerAccountTitle: 'تهيئة حساب المطور',
+    developerAccountHint: 'استخدم كلمة المرور الحالية لحساب المطور المحلي لتهيئة الحساب نفسه في بيانات السيرفر. ستُحفظ كلمة المرور مجزأة.',
+    developerPassword: 'كلمة مرور المطور الحالية',
+    provisionDeveloper: 'حفظ حساب المطور في بيانات السيرفر',
+    provisioningDeveloper: 'جارٍ تهيئة الحساب...',
+    confirmDeveloperProvision: 'سيتم إنشاء حساب المطور أو تحديث كلمة مروره في بيانات السيرفر. هل تريد المتابعة؟',
+    developerProvisionSuccess: 'تمت تهيئة حساب المطور في بيانات السيرفر.',
+    developerProvisionFailed: 'تعذرت تهيئة حساب المطور. تحقق من صلاحية مدير السيرفر ومن كلمة المرور.',
+    developerProvisionConflict: 'لا يمكن تهيئة الحساب بسبب تعارض في بيانات المستخدمين أو بلوغ الحد الأقصى.',
+    developerProvisionBusy: 'قاعدة بيانات السيرفر مشغولة حالياً. أعد المحاولة لاحقاً.',
+    developerAdminSessionExpired: 'انتهت جلسة مدير السيرفر. سجّل الدخول مجدداً.',
     close: 'إغلاق',
   },
   en: {
@@ -171,6 +182,17 @@ const translations = {
     settingsPanelTitle: 'Application Settings',
     centralClientSettingsTitle: 'Central Client Settings',
     centralClientSettingsHint: 'Changes made here are applied directly to connected client applications',
+    developerAccountTitle: 'Provision developer account',
+    developerAccountHint: 'Use the current password for the local developer account to provision the same account in server data. The password is stored as a hash.',
+    developerPassword: 'Current developer password',
+    provisionDeveloper: 'Save developer account to server data',
+    provisioningDeveloper: 'Provisioning account...',
+    confirmDeveloperProvision: 'This will create the developer account or update its password in server data. Continue?',
+    developerProvisionSuccess: 'The developer account was provisioned in server data.',
+    developerProvisionFailed: 'Could not provision the developer account. Check server administrator access and the password.',
+    developerProvisionConflict: 'The account cannot be provisioned because of a username conflict or the user limit.',
+    developerProvisionBusy: 'The server database is busy. Please try again later.',
+    developerAdminSessionExpired: 'The server administrator session expired. Sign in again.',
     close: 'Close',
   },
 };
@@ -181,6 +203,12 @@ export function ServerDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<Language>('ar');
   const [showSettings, setShowSettings] = useState(false);
+  const [developerPassword, setDeveloperPassword] = useState('');
+  const [isProvisioningDeveloper, setIsProvisioningDeveloper] = useState(false);
+  const [developerProvisionMessage, setDeveloperProvisionMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const t = translations[language];
 
@@ -268,6 +296,42 @@ export function ServerDashboard() {
 
     const diff = expiryTime - Date.now();
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
+  };
+
+  const handleDeveloperProvision = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setDeveloperProvisionMessage(null);
+    if (!window.confirm(t.confirmDeveloperProvision)) return;
+
+    setIsProvisioningDeveloper(true);
+    try {
+      const response = await fetchApi('/api/server-admin/developer-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'hassan zanoun', password: developerPassword }),
+      });
+      if (!response.ok) {
+        setDeveloperProvisionMessage({
+          type: 'error',
+          text: response.status === 401
+            ? t.developerAdminSessionExpired
+            : response.status === 409
+              ? t.developerProvisionConflict
+              : response.status === 503
+                ? t.developerProvisionBusy
+                : t.developerProvisionFailed,
+        });
+        return;
+      }
+
+      setDeveloperPassword('');
+      setDeveloperProvisionMessage({ type: 'success', text: t.developerProvisionSuccess });
+    } catch (provisionError) {
+      console.error('Could not provision the developer account on the server.', provisionError);
+      setDeveloperProvisionMessage({ type: 'error', text: t.developerProvisionFailed });
+    } finally {
+      setIsProvisioningDeveloper(false);
+    }
   };
 
   const memoryPercent = serverStatus ? Math.min(100, Math.round((serverStatus.memory.used / serverStatus.memory.total) * 100)) : 0;
@@ -359,6 +423,43 @@ export function ServerDashboard() {
             </button>
           </div>
         </div>
+
+        <form
+          onSubmit={handleDeveloperProvision}
+          className="mb-6 rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <h2 className="text-lg font-bold text-slate-800">{t.developerAccountTitle}</h2>
+          <p className="mt-2 text-sm text-slate-500">{t.developerAccountHint}</p>
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="min-w-[220px] flex-1 text-xs font-semibold text-slate-600">
+              <span className="mb-1 block">{t.developerPassword}</span>
+              <input
+                type="password"
+                value={developerPassword}
+                onChange={event => setDeveloperPassword(event.target.value)}
+                autoComplete="current-password"
+                maxLength={256}
+                required
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-blue-400"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={isProvisioningDeveloper}
+              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isProvisioningDeveloper ? t.provisioningDeveloper : t.provisionDeveloper}
+            </button>
+          </div>
+          {developerProvisionMessage && (
+            <p
+              role="status"
+              className={`mt-3 text-sm font-semibold ${developerProvisionMessage.type === 'success' ? 'text-emerald-700' : 'text-red-700'}`}
+            >
+              {developerProvisionMessage.text}
+            </p>
+          )}
+        </form>
 
         <div className="mb-6 grid gap-4 md:grid-cols-4">
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">

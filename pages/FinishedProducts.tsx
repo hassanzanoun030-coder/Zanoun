@@ -43,6 +43,7 @@ import { NumberedSpecsInput } from '../components/orders/OrderInputs';
 import { useTableToolbar, TableColumnOption } from '../components/common/TableToolbar';
 import { normalizeFinishedProductName } from '../src/lib/finishedProducts';
 import { compressImageToDataUrl } from '../utils/imageCompression';
+import { ZoomableImage } from '../components/common/ZoomableImage';
 
 const ProductImagePlaceholder: React.FC<{ isAr: boolean; className?: string }> = ({ isAr, className = '' }) => (
   <div
@@ -119,10 +120,6 @@ const FinishedProducts: React.FC = () => {
   const [galleryClientName, setGalleryClientName] = useState('');
   const [galleryImageIndex, setGalleryImageIndex] = useState(0);
   const [galleryImagesOverride, setGalleryImagesOverride] = useState<string[] | null>(null);
-  const [galleryImageZoom, setGalleryImageZoom] = useState(1);
-  const [galleryImagePan, setGalleryImagePan] = useState({ x: 0, y: 0 });
-  const [galleryImageIsDragging, setGalleryImageIsDragging] = useState(false);
-  const galleryImageDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
   const productTableRef = useRef<HTMLDivElement>(null);
   const productImageInputRef = useRef<HTMLInputElement>(null);
@@ -713,53 +710,6 @@ const FinishedProducts: React.FC = () => {
     } catch (error) {
       console.error('Failed to mark finished product as seen:', error);
       toast.error(isAr ? 'تعذر تحديث علامة المنتج الجديد' : 'Could not update the new product indicator');
-    }
-  };
-
-  useEffect(() => {
-    setGalleryImageZoom(1);
-    setGalleryImagePan({ x: 0, y: 0 });
-    setGalleryImageIsDragging(false);
-    galleryImageDrag.current = null;
-  }, [galleryProductId, galleryImageIndex]);
-
-  const handleGalleryImageWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const cursorX = event.clientX - rect.left - rect.width / 2;
-    const cursorY = event.clientY - rect.top - rect.height / 2;
-    const nextZoom = Math.min(5, Math.max(0.5, galleryImageZoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
-    const scaleRatio = nextZoom / galleryImageZoom;
-    setGalleryImageZoom(nextZoom);
-    setGalleryImagePan(nextZoom <= 1 ? { x: 0, y: 0 } : {
-      x: cursorX - (cursorX - galleryImagePan.x) * scaleRatio,
-      y: cursorY - (cursorY - galleryImagePan.y) * scaleRatio
-    });
-  };
-
-  const handleGalleryImagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || galleryImageZoom <= 1 || (event.target as HTMLElement).closest('button')) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    galleryImageDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    setGalleryImageIsDragging(true);
-  };
-
-  const handleGalleryImagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = galleryImageDrag.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    setGalleryImagePan(currentPan => ({
-      x: currentPan.x + event.clientX - drag.x,
-      y: currentPan.y + event.clientY - drag.y
-    }));
-    galleryImageDrag.current = { ...drag, x: event.clientX, y: event.clientY };
-  };
-
-  const handleGalleryImagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (galleryImageDrag.current?.pointerId !== event.pointerId) return;
-    galleryImageDrag.current = null;
-    setGalleryImageIsDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
 
@@ -1889,39 +1839,16 @@ const FinishedProducts: React.FC = () => {
                 </button>
               </div>
 
-              <div
-                className={`relative flex h-[min(68vh,680px)] min-h-[260px] items-center justify-center overflow-hidden rounded-xl neu-inset p-3 md:min-h-[400px] ${galleryImages.length > 0 ? galleryImageZoom > 1 ? (galleryImageIsDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in' : ''}`}
-                onWheel={handleGalleryImageWheel}
-                onPointerDown={handleGalleryImagePointerDown}
-                onPointerMove={handleGalleryImagePointerMove}
-                onPointerUp={handleGalleryImagePointerUp}
-                onPointerCancel={handleGalleryImagePointerUp}
-                onDragStart={event => event.preventDefault()}
-                title={isAr ? 'استخدم عجلة الماوس لتكبير أو تصغير الصورة' : 'Use the mouse wheel to zoom the image'}
-                style={{ touchAction: 'none' }}
+              <ZoomableImage
+                src={galleryImages[Math.min(galleryImageIndex, galleryImages.length - 1)]}
+                alt={`${galleryProduct.name} ${galleryImageIndex + 1}`}
+                className="relative flex h-[min(68vh,680px)] min-h-[260px] items-center justify-center overflow-hidden rounded-xl neu-inset p-3 md:min-h-[400px]"
+                minZoom={0.5}
+                wheelStep={1.15}
+                showZoomIndicator
+                title={isAr ? 'استخدم عجلة الماوس أو ضم إصبعين لتكبير أو تصغير الصورة' : 'Use the mouse wheel or pinch with two fingers to zoom'}
               >
-                {galleryImages.length > 0 ? (
-                  <img
-                    loading="lazy"
-                    decoding="async"
-                    src={galleryImages[Math.min(galleryImageIndex, galleryImages.length - 1)]}
-                    className="h-full w-full select-none object-contain"
-                    style={{
-                      transform: `translate(${galleryImagePan.x}px, ${galleryImagePan.y}px) scale(${galleryImageZoom})`,
-                      transformOrigin: 'center center',
-                      transition: galleryImageIsDragging ? 'none' : 'transform 120ms ease-out'
-                    }}
-                    alt={`${galleryProduct.name} ${galleryImageIndex + 1}`}
-                    draggable={false}
-                  />
-                ) : (
-                  <ProductImagePlaceholder isAr={isAr} className="h-full w-full rounded-lg" />
-                )}
-                {galleryImages.length > 0 && galleryImageZoom !== 1 && (
-                  <span className="absolute bottom-3 left-3 rounded-lg bg-slate-900/75 px-2 py-1 text-xs font-bold text-white" aria-live="polite">
-                    {Math.round(galleryImageZoom * 100)}%
-                  </span>
-                )}
+                {galleryImages.length === 0 && <ProductImagePlaceholder isAr={isAr} className="h-full w-full rounded-lg" />}
                 {(galleryImagesOverride !== null ? galleryImages.length > 1 : filteredProducts.length > 1) && (
                   <>
                     <button
@@ -1944,7 +1871,7 @@ const FinishedProducts: React.FC = () => {
                     </button>
                   </>
                 )}
-              </div>
+              </ZoomableImage>
 
               {galleryImages.length > 1 && (
                 <div className="mt-3 flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label={isAr ? 'صور المنتج' : 'Product images'}>

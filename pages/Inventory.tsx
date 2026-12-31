@@ -423,7 +423,6 @@ const Inventory: React.FC = () => {
           onViewModeChange={handlePriceViewModeChange}
           isAr={isAr}
           availableViewModes={['compact', 'table']}
-          forceSearchExpanded
           searchFirst
           searchPlaceholder={t('inventory.searchInPrices')}
           onAdd={() => priceTabRef.current?.openAddModal()}
@@ -447,7 +446,6 @@ const Inventory: React.FC = () => {
           viewMode={viewMode}
           isAr={isAr}
           hideViewModeControl
-          forceSearchExpanded
           totalCount={filteredMovements.length}
           searchPlaceholder={isAr ? 'ابحث باسم الصنف أو الباركود أو المرجع...' : 'Search item, barcode, or reference...'}
           extraActions={
@@ -480,7 +478,6 @@ const Inventory: React.FC = () => {
         onViewModeChange={setViewMode}
         isAr={isAr}
         availableViewModes={[]}
-        forceSearchExpanded
         searchPlaceholder={t('inventory.search')}
         extraActions={
           <div className="flex items-center gap-2 md:gap-4">

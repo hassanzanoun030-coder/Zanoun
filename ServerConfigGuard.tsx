@@ -8,7 +8,7 @@ import { clearClientSession, fetchApi } from './src/services/api';
 import { setLocalStorageItem } from './src/utils/localStorage';
 import LoadingPanel from './components/common/LoadingPanel';
 
-export const ServerConfigGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const ServerConfigGuard: React.FC<{ children: React.ReactNode; showSetup?: boolean }> = ({ children, showSetup = false }) => {
   const appContext = useContext(AppContext);
   if (!appContext) {
     console.warn('ServerConfigGuard mounted without AppProvider. Rendering fallback UI.');
@@ -283,8 +283,9 @@ export const ServerConfigGuard: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   useEffect(() => {
+    if (!showSetup) return;
     checkConfigStatus();
-  }, []);
+  }, [showSetup]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -710,7 +711,7 @@ export const ServerConfigGuard: React.FC<{ children: React.ReactNode }> = ({ chi
     setIsConfigured(true);
   };
 
-  if (isAuthenticated) {
+  if (!showSetup || isAuthenticated) {
     return <>{children}</>;
   }
 
@@ -741,6 +742,12 @@ export const ServerConfigGuard: React.FC<{ children: React.ReactNode }> = ({ chi
       <div className="flex min-h-full w-full justify-center py-8">
       <div className="my-auto w-full max-w-2xl space-y-8">
         <div className="text-center space-y-4 mb-12">
+          <a
+            href={window.location.pathname}
+            className="inline-flex text-sm font-bold text-blue-700 hover:text-blue-900"
+          >
+            {isAr ? 'العودة إلى تسجيل الدخول' : 'Back to sign in'}
+          </a>
           <h1 className="text-5xl font-bold tracking-wider text-blue-900">الشكل الاحترافي للنظام</h1>
           <h2 className="text-3xl text-blue-700">أول تشغيل للبرنامج</h2>
         </div>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { useApp, useAppData, useAppFilters} from '../../AppContext';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { ZoomableImage } from '../common/ZoomableImage';
 import { 
   Truck, 
   ShoppingCart, 
@@ -453,19 +454,8 @@ export const OrderList: React.FC<OrderListProps> = ({
   const [deliveryDateValue, setDeliveryDateValue] = useState<string>('');
   const [itemImagePreview, setItemImagePreview] = useState<{ images: string[]; name: string; specs: string; top?: number; bottom?: number; left: number } | null>(null);
   const [itemImageModal, setItemImageModal] = useState<{ images: { src: string; name: string }[]; index: number } | null>(null);
-  const [itemImageZoom, setItemImageZoom] = useState(1);
-  const [itemImagePan, setItemImagePan] = useState({ x: 0, y: 0 });
-  const [isPanningItemImage, setIsPanningItemImage] = useState(false);
   const [supplyItemsTextMode, setSupplyItemsTextMode] = useState(false);
   const [deletingPurchaseItemKey, setDeletingPurchaseItemKey] = useState<string | null>(null);
-  const itemImageDragRef = useRef<{ pointerId: number; startX: number; startY: number; panX: number; panY: number } | null>(null);
-
-  useEffect(() => {
-    setItemImageZoom(1);
-    setItemImagePan({ x: 0, y: 0 });
-    setIsPanningItemImage(false);
-    itemImageDragRef.current = null;
-  }, [itemImageModal?.index]);
 
   useEffect(() => {
     if (!itemImageModal || itemImageModal.images.length < 2) return;
@@ -2406,70 +2396,15 @@ export const OrderList: React.FC<OrderListProps> = ({
             </button>
             {itemImageModal.images.length > 1 && <button type="button" onClick={() => setItemImageModal(prev => prev ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length } : prev)} className="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-slate-900/70 text-white shadow-lg hover:bg-slate-900" aria-label={isAr ? 'الصورة السابقة' : 'Previous image'}><ChevronLeft size={22} /></button>}
             {itemImageModal.images.length > 1 && <button type="button" onClick={() => setItemImageModal(prev => prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : prev)} className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-slate-900/70 text-white shadow-lg hover:bg-slate-900" aria-label={isAr ? 'الصورة التالية' : 'Next image'}><ChevronRight size={22} /></button>}
-              <div
-                className={`relative h-[min(72vh,620px)] w-[min(82vw,900px)] overflow-hidden rounded-xl bg-slate-50 ${isPanningItemImage ? 'cursor-grabbing' : itemImageZoom > 1 ? 'cursor-grab' : 'cursor-zoom-in'}`}
-                onWheel={event => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const frame = event.currentTarget.getBoundingClientRect();
-                  const cursorX = event.clientX - frame.left - frame.width / 2;
-                  const cursorY = event.clientY - frame.top - frame.height / 2;
-                  const nextZoom = Math.max(1, Math.min(5, itemImageZoom * (event.deltaY < 0 ? 1.2 : 1 / 1.2)));
-                  const zoomRatio = nextZoom / itemImageZoom;
-                  setItemImagePan(nextZoom === 1
-                    ? { x: 0, y: 0 }
-                    : {
-                        x: cursorX - (cursorX - itemImagePan.x) * zoomRatio,
-                        y: cursorY - (cursorY - itemImagePan.y) * zoomRatio
-                      });
-                  setItemImageZoom(nextZoom);
-                }}
-                onPointerDown={event => {
-                  if (event.button !== 0 || itemImageZoom <= 1) return;
-                  event.preventDefault();
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  itemImageDragRef.current = {
-                    pointerId: event.pointerId,
-                    startX: event.clientX,
-                    startY: event.clientY,
-                    panX: itemImagePan.x,
-                    panY: itemImagePan.y
-                  };
-                  setIsPanningItemImage(true);
-                }}
-                onPointerMove={event => {
-                  const drag = itemImageDragRef.current;
-                  if (!drag || drag.pointerId !== event.pointerId) return;
-                  setItemImagePan({
-                    x: drag.panX + event.clientX - drag.startX,
-                    y: drag.panY + event.clientY - drag.startY
-                  });
-                }}
-                onPointerUp={event => {
-                  if (itemImageDragRef.current?.pointerId !== event.pointerId) return;
-                  itemImageDragRef.current = null;
-                  setIsPanningItemImage(false);
-                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                    event.currentTarget.releasePointerCapture(event.pointerId);
-                  }
-                }}
-                onPointerCancel={() => {
-                  itemImageDragRef.current = null;
-                  setIsPanningItemImage(false);
-                }}
-                onContextMenu={event => event.preventDefault()}
-              >
-                <img loading="lazy" decoding="async"
-                  src={itemImageModal.images[itemImageModal.index]?.src}
-                  alt={itemImageModal.images[itemImageModal.index]?.name || ''}
-                  className="absolute inset-0 h-full w-full select-none object-contain"
-                  style={{ transform: `translate(${itemImagePan.x}px, ${itemImagePan.y}px) scale(${itemImageZoom})` }}
-                  draggable={false}
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+              <ZoomableImage
+                src={itemImageModal.images[itemImageModal.index]?.src}
+                alt={itemImageModal.images[itemImageModal.index]?.name || ''}
+                className="relative h-[min(72vh,620px)] w-[min(82vw,900px)] overflow-hidden rounded-xl bg-slate-50"
+                imageClassName="absolute inset-0 h-full w-full select-none object-contain"
+                stopWheelPropagation
+              />
               <div className="mt-2 text-center text-[10px] font-bold text-slate-400">
-                {isAr ? 'عجلة الماوس للتكبير والتصغير، اضغط بزر الماوس الأيسر واسحب للتحريك' : 'Scroll to zoom; left-click and drag to pan'}
+                {isAr ? 'عجلة الماوس أو ضم إصبعين للتكبير، ثم اسحب لتحريك الصورة' : 'Scroll or pinch to zoom, then drag to pan'}
               </div>
               <div className="mt-2 text-center text-sm font-black text-slate-700">{itemImageModal.images[itemImageModal.index]?.name}</div>
             {itemImageModal.images.length > 1 && <div className="text-center text-[10px] font-bold text-slate-400">{itemImageModal.index + 1} / {itemImageModal.images.length}</div>}

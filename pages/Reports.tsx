@@ -59,6 +59,7 @@ import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import { generateId } from '../utils';
 import { toast } from 'sonner';
+import { ZoomableImage } from '../components/common/ZoomableImage';
 
 interface ReportsProps {
   initialTab?: 'factory_sections' | 'employees' | 'overtime' | 'machine_operation' | 'machines';
@@ -121,10 +122,6 @@ const Reports: React.FC<ReportsProps> = ({
   });
   const [selectedMachineImage, setSelectedMachineImage] = useState<string | null>(null);
   const [machinePreviewMeta, setMachinePreviewMeta] = useState<{ images: string[]; index: number; title: string } | null>(null);
-  const [machineImageZoom, setMachineImageZoom] = useState(1);
-  const [machineImagePan, setMachineImagePan] = useState({ x: 0, y: 0 });
-  const [machineImageIsDragging, setMachineImageIsDragging] = useState(false);
-  const machineImageDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const [selectedReportOrder, setSelectedReportOrder] = useState<any | null>(null);
   const machineDateRange = useMemo(() => {
     return {
@@ -135,53 +132,6 @@ const Reports: React.FC<ReportsProps> = ({
   const machinePreviewImage = machinePreviewMeta
     ? machinePreviewMeta.images[machinePreviewMeta.index]
     : selectedMachineImage;
-
-  useEffect(() => {
-    setMachineImageZoom(1);
-    setMachineImagePan({ x: 0, y: 0 });
-    setMachineImageIsDragging(false);
-    machineImageDrag.current = null;
-  }, [machinePreviewImage]);
-
-  const handleMachineImageWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const cursorX = event.clientX - rect.left - rect.width / 2;
-    const cursorY = event.clientY - rect.top - rect.height / 2;
-    const nextZoom = Math.min(5, Math.max(1, machineImageZoom * (event.deltaY < 0 ? 1.2 : 1 / 1.2)));
-    const scaleRatio = nextZoom / machineImageZoom;
-    setMachineImageZoom(nextZoom);
-    setMachineImagePan(nextZoom === 1 ? { x: 0, y: 0 } : {
-      x: cursorX - (cursorX - machineImagePan.x) * scaleRatio,
-      y: cursorY - (cursorY - machineImagePan.y) * scaleRatio
-    });
-  };
-
-  const handleMachineImagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || machineImageZoom <= 1) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    machineImageDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    setMachineImageIsDragging(true);
-  };
-
-  const handleMachineImagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = machineImageDrag.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    setMachineImagePan((currentPan) => ({
-      x: currentPan.x + event.clientX - drag.x,
-      y: currentPan.y + event.clientY - drag.y
-    }));
-    machineImageDrag.current = { ...drag, x: event.clientX, y: event.clientY };
-  };
-
-  const handleMachineImagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (machineImageDrag.current?.pointerId !== event.pointerId) return;
-    machineImageDrag.current = null;
-    setMachineImageIsDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
   const [activeReportDetailTab, setActiveReportDetailTab] = useState<string>('order');
   const [newMachineForm, setNewMachineForm] = useState({
     name: '',
@@ -2686,28 +2636,12 @@ const Reports: React.FC<ReportsProps> = ({
                       <ArrowRight size={18} />
                     </button>
                   </div>
-                  <div
-                    className={`relative h-full min-h-[320px] overflow-hidden bg-black flex items-center justify-center ${machineImageZoom > 1 ? (machineImageIsDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'}`}
-                    onWheel={handleMachineImageWheel}
-                    onPointerDown={handleMachineImagePointerDown}
-                    onPointerMove={handleMachineImagePointerMove}
-                    onPointerUp={handleMachineImagePointerUp}
-                    onPointerCancel={handleMachineImagePointerUp}
-                    onDragStart={(event) => event.preventDefault()}
-                    style={{ touchAction: 'none' }}
-                  >
-                    <img
-                      src={machinePreviewImage || undefined}
-                      alt={machinePreviewMeta ? machinePreviewMeta.title : (isAr ? 'صورة الماكينة' : 'Machine image')}
-                      className="max-h-[85vh] w-full select-none object-contain"
-                      referrerPolicy="no-referrer"
-                      draggable={false}
-                      style={{
-                        transform: `translate(${machineImagePan.x}px, ${machineImagePan.y}px) scale(${machineImageZoom})`,
-                        transformOrigin: 'center center'
-                      }}
-                    />
-                  </div>
+                  <ZoomableImage
+                    src={machinePreviewImage}
+                    alt={machinePreviewMeta ? machinePreviewMeta.title : (isAr ? 'صورة الماكينة' : 'Machine image')}
+                    className="relative flex h-full min-h-[320px] items-center justify-center overflow-hidden bg-black"
+                    imageClassName="max-h-[85vh] w-full select-none object-contain"
+                  />
                 </motion.div>
                 </motion.div>
               )}

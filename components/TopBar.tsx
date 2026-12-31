@@ -38,7 +38,8 @@ import {
   MailX,
   Settings,
   Download,
-  MessageSquare
+  MessageSquare,
+  Menu
 } from 'lucide-react';
 import TimePicker from './TimePicker';
 import { EmailNotificationModal } from '../EmailNotificationModal';
@@ -59,7 +60,11 @@ const html2canvasWithFix = async (element: HTMLElement | Document | null, option
   return html2canvas(element as any, options);
 };
 
-const TopBar: React.FC<{ onOpenChat?: () => void }> = React.memo(({ onOpenChat }) => {
+const TopBar: React.FC<{
+  onOpenChat?: () => void;
+  isMobileMenuOpen?: boolean;
+  onToggleMobileMenu?: () => void;
+}> = React.memo(({ onOpenChat, isMobileMenuOpen = false, onToggleMobileMenu }) => {
   const { t } = useTranslation();
   const { settings, updateSettings, user, markNotificationAsRead, removeNotification, clearAllNotifications, activeTab, setActiveTab, sectionFilter, showWorkersModal, setShowWorkersModal, logout, stopGlobalAlarm, isAnyItemRunning, handleGlobalStop, handleGlobalStart, setDateRange, setSortBy, setSortOrder, setShowDateFilter, setShowSortMenu, startOvertime, endOvertime, performGlobalStop, employeesSubTab, setEmployeesSubTab, setAttendanceReturnDestination, licenseStatus, setLicenseStatus, setIsWaitingForOvertimeSelection, confirm, showManagersModal, setShowManagersModal, markEmailLogsAsRead, messagesActiveTab, setMessagesActiveTab, isHeaderHidden, showOvertimeModal, setShowOvertimeModal, setShowModuleHub, setDashboardSoloMode, setHubFocusMode, pendingOvertimeStartTime, setPendingOvertimeStartTime, pendingOvertimeEndTime, setPendingOvertimeEndTime } = useApp();
   const { products, clients, operationOrders, attendance, employees, emailLogs } = useAppData();
@@ -822,6 +827,21 @@ const TopBar: React.FC<{ onOpenChat?: () => void }> = React.memo(({ onOpenChat }
       </AnimatePresence>
 
       <div className="bar-inner w-full flex items-center justify-between">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            className="mobile-nav-toggle topbar-icon"
+            onClick={onToggleMobileMenu}
+            aria-label={isMobileMenuOpen
+              ? (settings.language === 'ar' ? 'إغلاق القائمة' : 'Close navigation menu')
+              : (settings.language === 'ar' ? 'فتح القائمة' : 'Open navigation menu')}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="app-sidebar-nav"
+            style={{ WebkitAppRegion: 'no-drag' as any }}
+          >
+            {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+          </button>
+        )}
         <div className="topbar-time-work-panels flex items-center gap-1">
         <div className="topbar-date-time-group flex items-center gap-3 bg-white/10 px-3 py-1 rounded-[15px] border border-white/20 shadow-sm">
           <div className="topbar-item-chip flex items-center gap-2">

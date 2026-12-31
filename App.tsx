@@ -13,6 +13,7 @@ import { AttendanceReminder } from './components/AttendanceReminder';
 import { ServerDashboard } from './src/server/ServerDashboard';
 import { ServerLogin } from './src/server/ServerLogin';
 import LoadingPanel from './components/common/LoadingPanel';
+import { toast } from 'sonner';
 
 const StartupDataGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, settings } = useApp();
@@ -89,6 +90,36 @@ const App: React.FC = () => {
     window.location.pathname === '/server' ||
     new URLSearchParams(window.location.search).get('mode') === 'server'
   );
+  const isServerSetupView = typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('mode') === 'setup';
+
+  useEffect(() => {
+    if (isServerView) return;
+
+    const hasTouchInput = window.matchMedia('(pointer: coarse), (any-pointer: coarse)').matches;
+    const isCompactScreen = Math.min(window.screen.width, window.screen.height) <= 1024;
+    if (!hasTouchInput || !isCompactScreen) return;
+
+    const orientation = window.screen.orientation;
+    const isArabic = document.documentElement.lang.toLowerCase().startsWith('ar');
+    const showOrientationHint = () => {
+      toast.info(isArabic
+        ? 'المتصفح لا يسمح بقفل اتجاه الشاشة تلقائيًا. ثبّت التطبيق أو أدر الهاتف إلى الوضع الأفقي.'
+        : 'This browser cannot lock screen orientation automatically. Install the app or rotate your phone to landscape.',
+        { id: 'landscape-orientation-hint' }
+      );
+    };
+
+    if (!window.isSecureContext || typeof orientation?.lock !== 'function') {
+      showOrientationHint();
+      return;
+    }
+
+    void orientation.lock('landscape').catch((error: unknown) => {
+      console.info('Automatic landscape orientation is unavailable in this browser context.', error);
+      showOrientationHint();
+    });
+  }, [isServerView]);
 
   useEffect(() => {
     const pendingTables = new Set<HTMLTableElement>();
@@ -827,7 +858,7 @@ const App: React.FC = () => {
         <AppProvider>
           <StartupDataGate>
             <LicenseGuard>
-              <ServerConfigGuard>
+              <ServerConfigGuard showSetup={isServerSetupView}>
                 <GlobalLoadingOverlay />
                 <GlobalProgressBar />
                 <ContentRouter onOpenChat={() => setIsChatOpen(true)} />

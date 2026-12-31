@@ -1,6 +1,10 @@
 import type { User } from './types';
 
 declare global {
+  interface ScreenOrientation {
+    lock(orientation: 'any' | 'natural' | 'landscape' | 'landscape-primary' | 'landscape-secondary' | 'portrait' | 'portrait-primary' | 'portrait-secondary'): Promise<void>;
+  }
+
   interface PasswordCredential extends Credential {
     readonly password: string;
   }

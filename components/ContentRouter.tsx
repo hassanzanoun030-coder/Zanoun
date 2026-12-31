@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { RunningOrdersTicker } from './RunningOrdersTicker';
 import { HiddenPrinter } from './HiddenPrinter';
 import { QuotationEmailAutomator } from './QuotationEmailAutomator';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown, Menu, X } from 'lucide-react';
 import { AccountingRoute } from './AccountingRoute';
 import { SettingsSoloStrip } from './SettingsSoloStrip';
 import Settings from '../pages/Settings';
@@ -94,7 +94,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
     hubFocusMode, setHubFocusMode,
     setAccountingPendingView,
     confirmState, setConfirmState, isAr, isSidebarCollapsed, 
-    isFiltersBarHidden, setIsFiltersBarHidden,
+    isFiltersBarHidden, setIsFiltersBarHidden, isHeaderHidden,
     isFullScreenView,
     previewData,
     customerToViewOrders,
@@ -107,8 +107,24 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
     setRepToViewQuotations
   } = useApp();
   const [settingsAuthorized, setSettingsAuthorized] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const closeMenuOnDesktop = () => {
+      if (window.innerWidth >= 768) setIsMobileMenuOpen(false);
+    };
+    const closeMenuOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    window.addEventListener('resize', closeMenuOnDesktop);
+    window.addEventListener('keydown', closeMenuOnEscape);
+    return () => {
+      window.removeEventListener('resize', closeMenuOnDesktop);
+      window.removeEventListener('keydown', closeMenuOnEscape);
+    };
+  }, []);
+
   const handleSidebarResize = useCallback((width: number, commit: boolean) => {
     appShellRef.current?.style.setProperty('--sidebar-width', `${width}px`);
     appShellRef.current?.style.setProperty('--sidebar-expanded-width', `${width}px`);
@@ -351,7 +367,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
       <>
         <div
           ref={appShellRef}
-          className="flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative" 
+          className="app-shell app-shell-focus flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative"
           dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
           style={
             {
@@ -463,7 +479,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
     return (
       <>
         <div
-          className="flex flex-col min-h-screen bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden"
+          className="app-settings-shell flex flex-col min-h-screen bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden"
           dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
           style={
             {
@@ -559,13 +575,13 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
 
   return (
     <div 
-      className="flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative" 
+      className="app-shell flex h-screen min-h-0 bg-[var(--bg)] selection:bg-blue-200 selection:text-blue-900 overflow-hidden relative"
       dir={settings.language === 'ar' ? 'rtl' : 'ltr'}
       style={{
         minHeight: '100vh',
-        '--sidebar-width': isSidebarCollapsed ? '80px' : `${settings.mainMenuSize}px`,
+        '--sidebar-width': isSidebarCollapsed ? '68px' : `${settings.mainMenuSize}px`,
         '--sidebar-expanded-width': `${settings.mainMenuSize}px`,
-        '--sidebar-collapsed-width': '80px',
+        '--sidebar-collapsed-width': '68px',
         '--ticker-height': settings.showMarquee ? `max(24px, ${settings.marqueeSize * 1.8}px)` : '0px'
       } as React.CSSProperties}
     >
@@ -593,7 +609,25 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
         `}
       </style>
 
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onResize={handleSidebarResize} />
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onResize={handleSidebarResize}
+        isMobileMenuOpen={isMobileMenuOpen}
+        onMobileMenuClose={() => setIsMobileMenuOpen(false)}
+      />
+      {isHeaderHidden && (
+        <button
+          type="button"
+          className="mobile-nav-toggle mobile-nav-toggle-floating"
+          onClick={() => setIsMobileMenuOpen(open => !open)}
+          aria-label={isMobileMenuOpen ? (isAr ? 'إغلاق القائمة' : 'Close navigation menu') : (isAr ? 'فتح القائمة' : 'Open navigation menu')}
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="app-sidebar-nav"
+        >
+          {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+      )}
       {/* floating logo removed per user request */}
       
       <div 
@@ -606,7 +640,11 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
           className="z-[60] bg-[var(--bg)] shrink-0 shadow-sm" 
           ref={headerRef}
         >
-          <TopBar onOpenChat={onOpenChat} />
+          <TopBar
+            onOpenChat={onOpenChat}
+            isMobileMenuOpen={isMobileMenuOpen}
+            onToggleMobileMenu={() => setIsMobileMenuOpen(open => !open)}
+          />
           
           {/* Filters Bar with Toggle */}
           <div className={`relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}>
@@ -640,7 +678,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
           >
             <div style={{ minHeight: 0 }} className="flex-1 flex flex-col w-full px-2 pt-1 relative">
               <ErrorBoundary key={activeTab}>
-                <div key={activeTab} className="flex-1 min-h-0 flex flex-col">
+                <div key={activeTab} className="app-page-transition flex-1 min-h-0 flex flex-col">
                   <Suspense fallback={<PageLoader />}>
                     {renderContent}
                   </Suspense>

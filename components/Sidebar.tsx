@@ -31,6 +31,7 @@ import {
   BookOpen,
   Truck,
   Images,
+  X,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
@@ -42,6 +43,8 @@ interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onResize: (width: number, commit: boolean) => void;
+  isMobileMenuOpen: boolean;
+  onMobileMenuClose: () => void;
 }
 
 type SidebarMenuItem = {
@@ -55,7 +58,7 @@ type SidebarMenuItem = {
   isStatic?: boolean;
 };
 
-const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, onResize }) => {
+const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, onResize, isMobileMenuOpen, onMobileMenuClose }) => {
   const { t } = useTranslation();
   const { settings, user, setHasUnseenPurchases, setHasUnseenPurchasing, setHasUnseenMaintenance, setHasUnseenCosts, setHasUnseenInventory, setHasUnseenOrders, clearSidebarItemNew, isSidebarCollapsed, setIsSidebarCollapsed, isTitleBarHidden, isFiltersBarHidden, isAr, setDashboardSoloMode, setShowModuleHub, moduleLaunchedFromHub, restrictedManagerProductionAccess, setRestrictedManagerProductionAccess, hubFocusMode, setHubFocusMode, setModuleLaunchedFromHub } = useApp();
   const { purchaseRequests, maintenanceRequests, purchaseOrders } = useAppData();
@@ -90,12 +93,12 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
   const hasPendingPurchases = useMemo(() => purchaseRequests.some(r => r.status === 'pending' || r.status === 'sent'), [purchaseRequests]);
   const hasPendingPurchasing = useMemo(() => purchaseOrders.some(po => po.status === 'pending'), [purchaseOrders]);
   const hasPendingMaintenance = useMemo(() => maintenanceRequests.some(r => r.status === 'pending'), [maintenanceRequests]);
-  const showFullSidebar = !isSidebarCollapsed;
+  const showFullSidebar = isMobileMenuOpen || !isSidebarCollapsed;
   const SidebarToggleIcon = isSidebarCollapsed
     ? (isAr ? ChevronLeft : ChevronRight)
     : (isAr ? ChevronRight : ChevronLeft);
   const fullSidebarWidth = `${sidebarWidth}px`;
-  const collapsedSidebarWidth = '80px';
+  const collapsedSidebarWidth = '68px';
 
   const menuItems = useMemo<SidebarMenuItem[]>(() => [
     { id: 'sales', label: t('dashboard.title'), icon: <LayoutDashboard size={settings.iconFontSize} />, show: isRestrictedManager || (!isDept && !isPurchasesMgr && user?.permissions.sales !== 'none'), locked: isRestrictedManager && !restrictedManagerProductionAccess && user?.permissions.sales === 'none' },
@@ -172,8 +175,19 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
   };
 
   return (
+    <>
+    {isMobileMenuOpen && (
+      <button
+        type="button"
+        className="mobile-sidebar-backdrop"
+        onClick={onMobileMenuClose}
+        aria-label={isAr ? 'إغلاق القائمة' : 'Close navigation menu'}
+      />
+    )}
     <motion.aside
       initial={false}
+      data-mobile-open={isMobileMenuOpen ? 'true' : 'false'}
+      data-sidebar-collapsed={isSidebarCollapsed && !isMobileMenuOpen ? 'true' : 'false'}
       animate={{
         width: showFullSidebar ? fullSidebarWidth : collapsedSidebarWidth,
         minWidth: showFullSidebar ? fullSidebarWidth : collapsedSidebarWidth,
@@ -186,11 +200,15 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
         paddingTop: '2px',
         willChange: 'width, transform',
       }}
-      className="neu-flat flex flex-col px-0 py-1 fixed ltr:left-0 rtl:right-0 z-50 print-hidden"
+      className="app-sidebar neu-flat flex flex-col px-0 py-1 fixed ltr:left-0 rtl:right-0 z-50 print-hidden"
     >
       <button
         type="button"
         onClick={(event) => {
+          if (isMobileMenuOpen) {
+            onMobileMenuClose();
+            return;
+          }
           if (suppressToggleClickRef.current) {
             suppressToggleClickRef.current = false;
             event.preventDefault();
@@ -199,21 +217,23 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
           const nextCollapsed = !isSidebarCollapsed;
           setIsSidebarCollapsed(nextCollapsed);
         }}
-        onPointerDown={handleResizePointerDown}
+        onPointerDown={event => {
+          if (!isMobileMenuOpen) handleResizePointerDown(event);
+        }}
         onPointerMove={handleResizePointerMove}
         onPointerUp={(event) => finishResize(event.pointerId)}
         onPointerCancel={(event) => finishResize(event.pointerId)}
-        title={isSidebarCollapsed ? t('expand') : t('collapse')}
-        aria-label={isSidebarCollapsed ? t('expand') : t('collapse')}
-        aria-expanded={!isSidebarCollapsed}
+        title={isMobileMenuOpen ? (isAr ? 'إغلاق القائمة' : 'Close menu') : isSidebarCollapsed ? t('expand') : t('collapse')}
+        aria-label={isMobileMenuOpen ? (isAr ? 'إغلاق القائمة' : 'Close menu') : isSidebarCollapsed ? t('expand') : t('collapse')}
+        aria-expanded={isMobileMenuOpen || !isSidebarCollapsed}
         aria-controls="app-sidebar-nav"
         className="group absolute top-1/2 z-[60] flex h-9 w-3 -translate-y-1/2 cursor-col-resize touch-none select-none items-center justify-center rounded-full border border-[#B8956D] bg-[#5F1F30] text-[#D5B58C] shadow-md transition-[width,height,background-color] duration-200 hover:h-11 hover:w-6 hover:bg-[#4F1928] focus-visible:h-11 focus-visible:w-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2"
         style={isAr ? { left: '0' } : { right: '0' }}
       >
-        <SidebarToggleIcon
+        {isMobileMenuOpen ? <X size={16} /> : <SidebarToggleIcon
           size={14}
           className="h-2.5 w-2.5 text-[#D5B58C] transition-[width,height] duration-200 group-hover:h-3.5 group-hover:w-3.5 group-focus-visible:h-3.5 group-focus-visible:w-3.5"
-        />
+        />}
       </button>
 
       <motion.div
@@ -262,6 +282,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
               setRestrictedManagerProductionAccess(false);
               setModuleLaunchedFromHub(false);
               setShowModuleHub(true);
+              onMobileMenuClose();
             }}
             title={hasHubAccess ? t('hub_title') : t('no_permission')}
             style={{
@@ -302,6 +323,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
                 setHubFocusMode(null);
                 if (!restrictedManagerProductionAccess) setModuleLaunchedFromHub(false);
                 setActiveTab(item.id);
+                onMobileMenuClose();
                 clearSidebarItemNew(item.id);
                 if (item.id === 'orders') {
                   setHasUnseenOrders(false);
@@ -370,6 +392,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({ activeTab, setActiveTab, o
         })}
       </nav>
     </motion.aside>
+    </>
   );
 });
 
