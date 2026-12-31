@@ -16,7 +16,7 @@
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "moduleDetection": "force",
-    "allowJs": true,
+    "allowJs": false,
     "resolveJsonModule": true,
     "noEmit": false,
     "outDir": ".",
@@ -24,6 +24,12 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true
   },
-  "include": ["server.ts"],
-  "exclude": ["node_modules", "dist", "src"]
+  "include": [
+    "server.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src"
+  ]
 }
