@@ -6,6 +6,7 @@ import { resolveServerSession } from './clientSessions.js';
 import { readSharedDatabase, withSharedDatabaseTransaction } from './sharedDatabaseStore.js';
 import { canUpdateOwnProfile, canWriteSharedCollection, filterSharedDatabaseForSession, normalizeCredentialCollectionForStorage, sanitizeSharedDatabaseForClient, } from './sharedDataSecurity.js';
 const MAX_SYNC_CONTENT_LENGTH = 100 * 1024 * 1024;
+const DEVELOPER_ACCOUNT_USERNAME = 'hassan zanoun';
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const getDatabaseVersion = (serialized) => `"${crypto.createHash('sha256').update(serialized, 'utf8').digest('hex')}"`;
 const readDatabase = (databasePath) => {
@@ -149,6 +150,92 @@ const sendSavedResponse = (response, version, changed) => {
 export const createSharedDatabaseSyncRouter = (options) => {
     const router = express.Router();
     const writeDatabase = options.writeDatabase || writeDatabaseAtomically;
+    router.post('/server-admin/developer-account', async (request, response) => {
+        const session = resolveServerSession(request.headers.authorization, 'server-admin');
+        if (!session)
+            return response.status(401).json({ error: 'Server administrator authentication required' });
+        const username = typeof request.body?.username === 'string' ? request.body.username.trim() : '';
+        const password = typeof request.body?.password === 'string' ? request.body.password : '';
+        if (username.toLocaleLowerCase() !== DEVELOPER_ACCOUNT_USERNAME ||
+            password.length === 0 || password.length > 256) {
+            return response.status(400).json({ error: 'Invalid developer credentials' });
+        }
+        let lockDescriptor = null;
+        try {
+            lockDescriptor = acquireWriteLock(options.databasePath);
+            const { database: currentDatabase, version: currentVersion } = process.env.DATABASE_URL
+                ? await readSharedDatabase(options.databasePath)
+                : readDatabase(options.databasePath);
+            const users = Array.isArray(currentDatabase.users) ? currentDatabase.users : [];
+            const matchingUsers = users
+                .map((user, index) => ({ user, index }))
+                .filter(({ user }) => String(user?.username || '').trim().toLowerCase() === DEVELOPER_ACCOUNT_USERNAME);
+            const matchingSections = Array.isArray(currentDatabase.sections)
+                ? currentDatabase.sections.some(section => String(section?.username || '').trim().toLowerCase() === DEVELOPER_ACCOUNT_USERNAME)
+                : false;
+            if (matchingUsers.length > 1 || matchingSections) {
+                return response.status(409).json({ error: 'Developer username is already assigned to another account' });
+            }
+            const existing = matchingUsers[0];
+            if (existing && existing.user.role !== 'hassan') {
+                return response.status(409).json({ error: 'Developer username belongs to a non-developer account' });
+            }
+            if (!existing && users.length >= 10) {
+                return response.status(409).json({ error: 'Maximum limit of 10 users reached' });
+            }
+            const developerUser = {
+                ...(existing?.user || {}),
+                id: existing?.user.id || crypto.randomUUID(),
+                username: DEVELOPER_ACCOUNT_USERNAME,
+                role: 'hassan',
+                permissions: existing?.user.permissions || {},
+                password,
+            };
+            const [storedDeveloperUser] = normalizeCredentialCollectionForStorage('users', [developerUser], users);
+            const nextUsers = [...users];
+            if (existing)
+                nextUsers[existing.index] = storedDeveloperUser;
+            else
+                nextUsers.push(storedDeveloperUser);
+            const nextDatabase = { ...currentDatabase, users: nextUsers };
+            const serialized = JSON.stringify(nextDatabase, null, 2);
+            let nextVersion;
+            if (process.env.DATABASE_URL) {
+                const result = await withSharedDatabaseTransaction(currentVersion, async () => ({
+                    commit: true,
+                    database: nextDatabase,
+                }));
+                if (result.conflict) {
+                    response.set('ETag', result.version);
+                    return response.status(409).json({ error: 'Shared database changed; retry provisioning' });
+                }
+                nextVersion = result.version;
+            }
+            else {
+                writeDatabase(options.databasePath, serialized);
+                nextVersion = getDatabaseVersion(serialized);
+            }
+            response.set('ETag', nextVersion);
+            try {
+                options.onChanged('users', session.username);
+            }
+            catch {
+                console.error('Developer account was saved but change notification failed');
+            }
+            return response.json({ status: 'success', created: !existing });
+        }
+        catch (error) {
+            if (Number(error?.statusCode) === 503) {
+                return response.status(503).json({ error: 'Shared database is locked; retry provisioning later' });
+            }
+            console.error('Could not provision the developer account on the shared database');
+            return response.status(500).json({ error: 'Failed to provision the developer account' });
+        }
+        finally {
+            if (lockDescriptor !== null)
+                releaseWriteLock(options.databasePath, lockDescriptor);
+        }
+    });
     router.get('/database/shared', async (request, response) => {
         const session = resolveServerSession(request.headers.authorization, 'client');
         if (!session)
@@ -302,7 +389,8 @@ export const createSharedDatabaseSyncRouter = (options) => {
                     return response.status(409).json({ error: 'Shared database changed; reload shared data before retrying' });
                 }
                 nextVersion = result.version;
-            } else {
+            }
+            else {
                 writeDatabase(options.databasePath, serialized);
                 nextVersion = getDatabaseVersion(serialized);
             }
