@@ -10,6 +10,7 @@ import os from 'os';
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import { createServerSession, resolveServerSession } from './clientSessions.js';
+import { readSharedDatabase as readSharedDatabaseFromStore } from './sharedDatabaseStore.js';
 
 const requireServerAdminSession = (req: Request, res: Response, next: express.NextFunction) => {
   if (!resolveServerSession(req.headers.authorization, 'server-admin')) {
@@ -59,15 +60,10 @@ function verifyStoredUserPassword(user: any, password: string): boolean {
   return user?.password === password;
 }
 
-function readSharedDatabase(): any {
-  const appDataRoot = getAppDataRoot();
-  const dbPath = path.join(appDataRoot, 'shared_database.json');
-  if (!fs.existsSync(dbPath)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(dbPath, 'utf-8')) || {};
-  } catch {
-    return {};
-  }
+async function readSharedDatabase() {
+  const dbPath = path.join(getAppDataRoot(), 'shared_database.json');
+  const result = await readSharedDatabaseFromStore(dbPath);
+  return result.database;
 }
 
 function normalizeUserForClient(user: any) {
@@ -364,7 +360,7 @@ export function setupServerAPI(app: Express) {
   });
 
   // اختبار الاتصال من العميل
-  app.post('/api/client/login', (req: Request, res: Response) => {
+  app.post('/api/client/login', async (req: Request, res: Response) => {
     try {
       const username = String(req.body?.username || '').trim();
       const password = String(req.body?.password || '');
@@ -373,7 +369,7 @@ export function setupServerAPI(app: Express) {
         return res.status(400).json({ success: false, error: 'Missing credentials' });
       }
 
-      const db = readSharedDatabase();
+      const db = await readSharedDatabase();
       const users = Array.isArray(db.users) ? db.users : [];
       const sections = Array.isArray(db.sections) ? db.sections : [];
 
@@ -410,14 +406,14 @@ export function setupServerAPI(app: Express) {
     }
   });
 
-  app.get('/api/client/session', (req: Request, res: Response) => {
+  app.get('/api/client/session', async (req: Request, res: Response) => {
     const session = resolveServerSession(req.headers.authorization, 'client');
     if (!session) {
       return res.status(401).json({ success: false, authenticated: false });
     }
 
     try {
-      const db = readSharedDatabase();
+      const db = await readSharedDatabase();
       const user = (Array.isArray(db.users) ? db.users : [])
         .find((entry: any) => entry?.username === session.username);
       if (user) {

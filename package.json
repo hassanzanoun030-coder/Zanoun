@@ -69,6 +69,7 @@
     "mssql": "^10.0.0",
     "nodemailer": "^9.0.3",
     "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
     "print-js": "^1.6.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.2.4",

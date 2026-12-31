@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { resolveServerSession } from './clientSessions.js';
+import { readSharedDatabase, withSharedDatabaseTransaction } from './sharedDatabaseStore.js';
 import {
   canUpdateOwnProfile,
   canWriteSharedCollection,
@@ -180,12 +181,14 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
   const router = express.Router();
   const writeDatabase = options.writeDatabase || writeDatabaseAtomically;
 
-  router.get('/database/shared', (request, response) => {
+  router.get('/database/shared', async (request, response) => {
     const session = resolveServerSession(request.headers.authorization, 'client');
     if (!session) return response.status(401).json({ error: 'Authentication required' });
 
     try {
-      const { database, version } = readDatabase(options.databasePath);
+      const { database, version } = process.env.DATABASE_URL
+        ? await readSharedDatabase(options.databasePath)
+        : readDatabase(options.databasePath);
       response.set('ETag', version);
       const visibleDatabase = filterSharedDatabaseForSession(database, session);
       const requestedCollection = request.query.collection;
@@ -205,7 +208,7 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
     }
   });
 
-  router.post('/sync', (request, response) => {
+  router.post('/sync', async (request, response) => {
     const session = resolveServerSession(request.headers.authorization, 'client');
     if (!session) return response.status(401).json({ error: 'Authentication required' });
 
@@ -331,8 +334,21 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
       if (isDeepStrictEqual(nextDatabase, currentDatabase)) {
         return sendSavedResponse(response, currentVersion, false);
       }
-      writeDatabase(options.databasePath, serialized);
-      const nextVersion = getDatabaseVersion(serialized);
+      let nextVersion;
+      if (process.env.DATABASE_URL) {
+          const result = await withSharedDatabaseTransaction(currentVersion, async () => ({
+              commit: true,
+              database: nextDatabase,
+          }));
+          if (result.conflict) {
+              response.set('ETag', result.version);
+              return response.status(409).json({ error: 'Shared database changed; reload shared data before retrying' });
+          }
+          nextVersion = result.version;
+      } else {
+          writeDatabase(options.databasePath, serialized);
+          nextVersion = getDatabaseVersion(serialized);
+      }
       if (nextSessionUsername) session.username = nextSessionUsername;
       try {
         options.onChanged(type, session.username);

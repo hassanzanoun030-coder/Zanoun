@@ -8,6 +8,7 @@ import os from 'os';
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import { createServerSession, resolveServerSession } from './clientSessions.js';
+import { readSharedDatabase as readSharedDatabaseFromStore } from './sharedDatabaseStore.js';
 const requireServerAdminSession = (req, res, next) => {
     if (!resolveServerSession(req.headers.authorization, 'server-admin')) {
         return res.status(401).json({ error: 'Server administrator authentication required' });
@@ -53,17 +54,10 @@ function verifyStoredUserPassword(user, password) {
     }
     return user?.password === password;
 }
-function readSharedDatabase() {
-    const appDataRoot = getAppDataRoot();
-    const dbPath = path.join(appDataRoot, 'shared_database.json');
-    if (!fs.existsSync(dbPath))
-        return {};
-    try {
-        return JSON.parse(fs.readFileSync(dbPath, 'utf-8')) || {};
-    }
-    catch {
-        return {};
-    }
+async function readSharedDatabase() {
+    const dbPath = path.join(getAppDataRoot(), 'shared_database.json');
+    const result = await readSharedDatabaseFromStore(dbPath);
+    return result.database;
 }
 function normalizeUserForClient(user) {
     if (!user || typeof user !== 'object')
@@ -339,14 +333,14 @@ export function setupServerAPI(app) {
         });
     });
     // اختبار الاتصال من العميل
-    app.post('/api/client/login', (req, res) => {
+    app.post('/api/client/login', async (req, res) => {
         try {
             const username = String(req.body?.username || '').trim();
             const password = String(req.body?.password || '');
             if (!username || !password) {
                 return res.status(400).json({ success: false, error: 'Missing credentials' });
             }
-            const db = readSharedDatabase();
+            const db = await readSharedDatabase();
             const users = Array.isArray(db.users) ? db.users : [];
             const sections = Array.isArray(db.sections) ? db.sections : [];
             const user = users.find((u) => u?.username === username && verifyStoredUserPassword(u, password));
@@ -379,13 +373,13 @@ export function setupServerAPI(app) {
             return res.status(500).json({ success: false, error: 'Login failed' });
         }
     });
-    app.get('/api/client/session', (req, res) => {
+    app.get('/api/client/session', async (req, res) => {
         const session = resolveServerSession(req.headers.authorization, 'client');
         if (!session) {
             return res.status(401).json({ success: false, authenticated: false });
         }
         try {
-            const db = readSharedDatabase();
+            const db = await readSharedDatabase();
             const user = (Array.isArray(db.users) ? db.users : [])
                 .find((entry) => entry?.username === session.username);
             if (user) {
