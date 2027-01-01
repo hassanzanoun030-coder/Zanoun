@@ -4,7 +4,11 @@ import path from 'node:path';
 import express from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { resolveServerSession } from './clientSessions.js';
-import { readSharedDatabase, withSharedDatabaseTransaction } from './sharedDatabaseStore.js';
+import {
+  readSharedDatabase,
+  usesPostgresSharedDatabase,
+  withSharedDatabaseTransaction,
+} from './sharedDatabaseStore.js';
 import {
   canUpdateOwnProfile,
   canWriteSharedCollection,
@@ -195,8 +199,9 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
 
     let lockDescriptor: number | null = null;
     try {
-      lockDescriptor = acquireWriteLock(options.databasePath);
-      const { database: currentDatabase, version: currentVersion } = process.env.DATABASE_URL
+      const usePostgres = usesPostgresSharedDatabase();
+      if (!usePostgres) lockDescriptor = acquireWriteLock(options.databasePath);
+      const { database: currentDatabase, version: currentVersion } = usePostgres
         ? await readSharedDatabase(options.databasePath)
         : readDatabase(options.databasePath);
       const users = Array.isArray(currentDatabase.users) ? currentDatabase.users : [];
@@ -243,7 +248,7 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
       const serialized = JSON.stringify(nextDatabase, null, 2);
       let nextVersion: string;
 
-      if (process.env.DATABASE_URL) {
+      if (usePostgres) {
         const result = await withSharedDatabaseTransaction(currentVersion, async () => ({
           commit: true,
           database: nextDatabase,
@@ -281,7 +286,7 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
     if (!session) return response.status(401).json({ error: 'Authentication required' });
 
     try {
-      const { database, version } = process.env.DATABASE_URL
+      const { database, version } = usesPostgresSharedDatabase()
         ? await readSharedDatabase(options.databasePath)
         : readDatabase(options.databasePath);
       response.set('ETag', version);
@@ -332,8 +337,11 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
     let lockDescriptor: number | null = null;
     let nextSessionUsername: string | null = null;
     try {
-      lockDescriptor = acquireWriteLock(options.databasePath);
-      const { database: currentDatabase, version: currentVersion } = readDatabase(options.databasePath);
+      const usePostgres = usesPostgresSharedDatabase();
+      if (!usePostgres) lockDescriptor = acquireWriteLock(options.databasePath);
+      const { database: currentDatabase, version: currentVersion } = usePostgres
+        ? await readSharedDatabase(options.databasePath)
+        : readDatabase(options.databasePath);
       if (expectedVersion !== currentVersion) {
         response.set('ETag', currentVersion);
         return response.status(409).json({ error: 'Shared database changed; reload shared data before retrying' });
@@ -430,7 +438,7 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
         return sendSavedResponse(response, currentVersion, false);
       }
       let nextVersion;
-      if (process.env.DATABASE_URL) {
+      if (usePostgres) {
           const result = await withSharedDatabaseTransaction(currentVersion, async () => ({
               commit: true,
               database: nextDatabase,

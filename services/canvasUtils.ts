@@ -4,10 +4,11 @@
  * with resolved rgb/rgba values using a canvas context.
  * This is necessary because html2canvas 1.4.1 does not support these modern CSS color functions.
  */
-export const fixOklchColors = (clonedDoc: Document) => {
+export const fixOklchColors = (clonedDoc: Document, root: HTMLElement = clonedDoc.body) => {
   const canvas = clonedDoc.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  const clonedWindow = clonedDoc.defaultView;
+  if (!ctx || !clonedWindow) return;
 
   const resolveColor = (colorStr: string): string => {
     if (!colorStr || !/oklch|oklab|color-mix|lab|lch/i.test(colorStr)) return colorStr;
@@ -27,7 +28,7 @@ export const fixOklchColors = (clonedDoc: Document) => {
       const temp = clonedDoc.createElement('div');
       temp.style.color = colorStr;
       clonedDoc.body.appendChild(temp);
-      const style = window.getComputedStyle(temp).color;
+      const style = clonedWindow.getComputedStyle(temp).color;
       clonedDoc.body.removeChild(temp);
       
       if (style && !/oklch|oklab|color-mix|lab|lch/i.test(style)) {
@@ -96,7 +97,7 @@ export const fixOklchColors = (clonedDoc: Document) => {
 
   // 2. Fix all elements in the cloned document by "baking" computed styles into inline styles
   // This is the most aggressive but effective way to handle unsupported CSS features in html2canvas.
-  const elements = clonedDoc.querySelectorAll('*');
+  const elements = [root, ...Array.from(root.querySelectorAll('*'))];
   
   // List of properties that often cause issues or are essential for layout/visuals
   // We don't want to bake EVERY property as it might be too slow, but we need enough.
@@ -113,7 +114,7 @@ export const fixOklchColors = (clonedDoc: Document) => {
     if (htmlEl.tagName === 'SCRIPT' || htmlEl.tagName === 'STYLE' || htmlEl.tagName === 'LINK') return;
 
     try {
-      const computedStyle = window.getComputedStyle(htmlEl);
+      const computedStyle = clonedWindow.getComputedStyle(htmlEl);
       let inlineStyle = '';
       let hasModernColor = false;
       
@@ -166,11 +167,15 @@ export const fixOklchColors = (clonedDoc: Document) => {
 export const html2canvasWithFix = async (element: HTMLElement, options: any = {}) => {
   const { default: html2canvas } = await import('html2canvas');
   const originalOnClone = options.onclone;
+  const captureId = element.dataset.pdfId;
   
   return html2canvas(element, {
     ...options,
     onclone: (clonedDoc) => {
-      fixOklchColors(clonedDoc);
+      const captureRoot = captureId
+        ? clonedDoc.querySelector<HTMLElement>(`[data-pdf-id="${captureId}"]`)
+        : null;
+      fixOklchColors(clonedDoc, captureRoot ?? clonedDoc.body);
       if (originalOnClone) {
         originalOnClone(clonedDoc);
       }

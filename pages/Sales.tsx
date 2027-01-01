@@ -718,12 +718,12 @@ const Sales: React.FC<SalesProps> = ({ isSubPage, initialTab = 'monitoring' }) =
     const base = `w-full gap-4`;
     
     switch (dashboardViewMode) {
-      case 'compact': return `grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 ${base}`;
+      case 'compact': return `grid dashboard-stat-card-grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 ${base}`;
       case 'list': return `flex flex-col gap-3 w-full`;
       case 'table': return `flex flex-col gap-2 w-full`;
-      case 'icon': return `grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-3 w-full`;
-      case 'harmony': return `flex flex-row flex-nowrap w-full ${base}`;
-      default: return `flex flex-row flex-nowrap w-full ${base}`;
+      case 'icon': return `grid dashboard-stat-card-grid grid-cols-3 sm:grid-cols-5 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-3 w-full`;
+      case 'harmony': return `grid dashboard-stat-card-grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 ${base}`;
+      default: return `grid dashboard-stat-card-grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 ${base}`;
     }
   };
 

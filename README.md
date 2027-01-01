@@ -50,6 +50,32 @@ unrelated local documents, so prefer serving the UI from a dedicated HTTPS
 origin where possible. Shared database routes still require a valid bearer
 session and collection permission.
 
+## Shared data storage
+
+The server stores synchronized application data in `shared_database.json` by default.
+To use PostgreSQL instead, set these variables in the server environment (or in its
+uncommitted `.env` file) and restart the server:
+
+```env
+SHARED_DATABASE_BACKEND=postgres
+DATABASE_URL=postgresql://zanoun_user:your-password@localhost:5432/zanoun
+```
+
+Create the PostgreSQL database and user first. The user needs permission to create
+tables and to select, insert, and update rows in the database. On first connection,
+Zanoun creates the `zanoun_shared_database` table and initializes it from the
+existing `shared_database.json` file when that file is present. The file is not
+deleted or changed. If PostgreSQL already has a row in that table, its data is kept.
+
+To switch back to file storage while leaving `DATABASE_URL` configured, set
+`SHARED_DATABASE_BACKEND=file` and restart. Without `SHARED_DATABASE_BACKEND`,
+PostgreSQL is selected when `DATABASE_URL` is set; otherwise file storage is used.
+Set `PGSSLMODE=disable` only when connecting to a PostgreSQL server that does not use
+TLS. Keep database credentials out of source control.
+
+The SQL Server connection settings are separate from synchronized application-data
+storage; selecting PostgreSQL here does not remove the SQL Server connection tools.
+
 Before enabling shared mode on a release, back up `shared_database.json` and
 update all clients to a release that sends `If-Match`. Older clients will receive
 `428`; stale writes receive `409` and must be reviewed/reloaded rather than

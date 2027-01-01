@@ -45,6 +45,11 @@ import { normalizeFinishedProductName } from '../src/lib/finishedProducts';
 import { compressImageToDataUrl } from '../utils/imageCompression';
 import { ZoomableImage } from '../components/common/ZoomableImage';
 
+const isDisplayableProductImage = (image: unknown): image is string =>
+  typeof image === 'string' &&
+  image.trim().length > 0 &&
+  !/^https?:\/\/(?:www\.)?picsum\.photos(?:\/|$)/i.test(image.trim());
+
 const ProductImagePlaceholder: React.FC<{ isAr: boolean; className?: string }> = ({ isAr, className = '' }) => (
   <div
     role="img"
@@ -69,7 +74,7 @@ const collectProductImages = (product: Pick<FinishedProduct, 'name' | 'image' | 
     .flatMap(item => [item.image || '', ...(item.images || [])]));
 
   return Array.from(new Set([...productImages, ...orderImages]
-    .filter((image): image is string => typeof image === 'string' && image.trim().length > 0)
+    .filter(isDisplayableProductImage)
     .map(image => image.trim())));
 };
 
@@ -777,7 +782,7 @@ const FinishedProducts: React.FC = () => {
           ) || groupProducts[0];
           const parsedDate = Date.parse(order.registrationDate);
           const images = Array.from(new Set([item.image || '', ...(item.images || [])]
-            .filter(image => image.trim().length > 0)
+            .filter(isDisplayableProductImage)
             .map(image => image.trim())));
           rows.push({
             product,
@@ -800,7 +805,7 @@ const FinishedProducts: React.FC = () => {
 
       if (rows.length === 0) {
         groupProducts.forEach(product => {
-          const productImages = Array.from(new Set([...(product.images || []), product.image || ''].filter(Boolean)));
+          const productImages = Array.from(new Set([...(product.images || []), product.image || ''].filter(isDisplayableProductImage)));
           const history = product.orderHistory || [];
           if (history.length === 0) {
             rows.push({ product, entry: undefined, images: productImages, orderIndex: rows.length });
@@ -811,7 +816,7 @@ const FinishedProducts: React.FC = () => {
       } else {
         groupProducts.forEach(product => {
           if (rows.some(row => row.product.id === product.id)) return;
-          const productImages = Array.from(new Set([...(product.images || []), product.image || ''].filter(Boolean)));
+          const productImages = Array.from(new Set([...(product.images || []), product.image || ''].filter(isDisplayableProductImage)));
           rows.push({ product, entry: undefined, images: productImages, orderIndex: rows.length });
         });
       }
@@ -1072,7 +1077,7 @@ const FinishedProducts: React.FC = () => {
                   {viewMode === 'icon' ? (
                     <div className="flex flex-col items-center gap-2">
                       <button type="button" onClick={() => openProductGallery(product.id)} className="w-full aspect-square overflow-hidden rounded-2xl neu-inset" title={isAr ? `عرض صورة ${product.name}` : `View ${product.name} image`}>
-                        {product.image ? <img loading="lazy" decoding="async" src={product.image} className="h-full w-full rounded-2xl object-cover" alt={product.name} /> : <ProductImagePlaceholder isAr={isAr} className="h-full w-full rounded-2xl" />}
+                        {collectProductImages(product, finishedProducts, productOperationOrders)[0] ? <img loading="lazy" decoding="async" src={collectProductImages(product, finishedProducts, productOperationOrders)[0]} className="h-full w-full rounded-2xl object-cover" alt={product.name} /> : <ProductImagePlaceholder isAr={isAr} className="h-full w-full rounded-2xl" />}
                       </button>
                       <span className="flex w-full items-center justify-center gap-1 truncate text-[8px] font-black text-gray-700">
                         <span className="truncate">{product.name}</span>
@@ -1091,7 +1096,7 @@ const FinishedProducts: React.FC = () => {
                     <div className="space-y-4">
                       <div className="relative aspect-video overflow-hidden rounded-2xl neu-inset">
                         <button type="button" onClick={() => openProductGallery(product.id)} className="absolute inset-0 h-full w-full" title={isAr ? `عرض صورة ${product.name}` : `View ${product.name} image`}>
-                          {product.image ? <img loading="lazy" decoding="async" src={product.image} className="h-full w-full object-cover" alt={product.name} /> : <ProductImagePlaceholder isAr={isAr} className="h-full w-full" />}
+                          {collectProductImages(product, finishedProducts, productOperationOrders)[0] ? <img loading="lazy" decoding="async" src={collectProductImages(product, finishedProducts, productOperationOrders)[0]} className="h-full w-full object-cover" alt={product.name} /> : <ProductImagePlaceholder isAr={isAr} className="h-full w-full" />}
                         </button>
                         <div className="absolute top-2 right-2 px-2 py-1 bg-white/90 backdrop-blur-sm rounded-lg text-[10px] font-black text-indigo-600 shadow-sm">
                           #{product.code}

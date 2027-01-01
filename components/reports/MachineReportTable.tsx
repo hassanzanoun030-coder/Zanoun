@@ -182,14 +182,15 @@ const MachineReportTable: React.FC<MachineReportTableProps> = ({
     }));
   }, [pagedMachines]);
 
-  const machineImageItems = useMemo(() => {
-    return filteredMachines
-      .filter((machine) => machine.image)
-      .map((machine) => ({
-        image: machine.image,
-        machineName: machine.name,
-        machineId: machine.id || machine.name || ''
-      }));
+  const machineImageData = useMemo(() => {
+    const images: string[] = [];
+    const indexByMachine = new Map<any, number>();
+    filteredMachines.forEach((machine) => {
+      if (!machine.image) return;
+      indexByMachine.set(machine, images.length);
+      images.push(machine.image);
+    });
+    return { images, indexByMachine };
   }, [filteredMachines]);
 
   const rowNumbers = useMemo(() => new Map(
@@ -233,7 +234,7 @@ const MachineReportTable: React.FC<MachineReportTableProps> = ({
         {sectionGroups.map(({ section, items }) => {
           return items.map((machine, rowInSection) => {
             const rowKey = `${machine.sectionId}-${machine.id || machine.name || rowInSection}`;
-            const imageIndex = machineImageItems.findIndex((item) => item.image === machine.image && item.machineId === (machine.id || machine.name || ''));
+            const imageIndex = machineImageData.indexByMachine.get(machine) ?? -1;
             const isSectionFirstRow = rowInSection === 0;
 
             return (
@@ -246,7 +247,7 @@ const MachineReportTable: React.FC<MachineReportTableProps> = ({
                       onClick={() => imageIndex >= 0 && onImageClick?.({
                         image: machine.image,
                         index: imageIndex,
-                        images: machineImageItems.map((item) => item.image),
+                        images: machineImageData.images,
                         machineName: machine.name,
                         machineId: machine.id || machine.name || ''
                       })}
@@ -256,6 +257,8 @@ const MachineReportTable: React.FC<MachineReportTableProps> = ({
                       <img 
                         src={machine.image} 
                         alt={machine.name} 
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover" 
                         referrerPolicy="no-referrer" 
                       />

@@ -1051,7 +1051,6 @@ const Purchases: React.FC = () => {
             stock: receiveData.quantity,
             unit: receiveData.unit || (isAr ? 'حبة' : 'Unit'),
             category: isAr ? 'خامات' : 'Raw Materials',
-            image: 'https://picsum.photos/200/200',
             supplierName: receiveData.supplierName || '',
             isNew: true,
           };
@@ -1132,7 +1131,6 @@ const Purchases: React.FC = () => {
         stock: receiveData.quantity,
         unit: receiveData.unit || (isAr ? 'حبة' : 'Unit'),
         category: isAr ? 'خامات' : 'Raw Materials',
-        image: 'https://picsum.photos/200/200',
         supplierName: receiveData.supplierName || '',
         isNew: true,
       };
@@ -1309,7 +1307,6 @@ const Purchases: React.FC = () => {
           stock: quantityToProcess,
           unit: item.unit || (isAr ? 'حبة' : 'Unit'),
           category: isAr ? 'خامات' : 'Raw Materials',
-          image: 'https://picsum.photos/200/200',
           supplierName: request.clientName || '',
           isNew: true,
         };
@@ -1514,7 +1511,6 @@ const Purchases: React.FC = () => {
         stock: quantityToProcess,
         unit: itemToToggle.unit || (isAr ? 'حبة' : 'Unit'),
         category: isAr ? 'خامات' : 'Raw Materials',
-        image: 'https://picsum.photos/200/200',
         supplierName: currentRequest.clientName || '',
         isNew: true,
       };

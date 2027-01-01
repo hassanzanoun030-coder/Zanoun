@@ -7,6 +7,7 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { createServerSession, revokeServerSessions } from './clientSessions.js';
 import { createSharedDatabaseSyncRouter } from './sharedDatabaseSync.js';
+import { usesPostgresSharedDatabase } from './sharedDatabaseStore.js';
 
 type FixtureOptions = {
   maxContentLength?: number;
@@ -21,6 +22,34 @@ const initialDatabase = {
     { id: 'user-2', username: 'other', passwordHash: 'test-hash-other' },
   ],
 };
+
+test('shared database backend can explicitly select PostgreSQL or file storage', () => {
+  const previousBackend = process.env.SHARED_DATABASE_BACKEND;
+  const previousUrl = process.env.DATABASE_URL;
+
+  try {
+    process.env.DATABASE_URL = 'postgres://localhost/zanoun';
+    delete process.env.SHARED_DATABASE_BACKEND;
+    assert.equal(usesPostgresSharedDatabase(), true);
+
+    process.env.SHARED_DATABASE_BACKEND = 'file';
+    assert.equal(usesPostgresSharedDatabase(), false);
+
+    process.env.SHARED_DATABASE_BACKEND = 'postgres';
+    assert.equal(usesPostgresSharedDatabase(), true);
+
+    delete process.env.DATABASE_URL;
+    delete process.env.SHARED_DATABASE_BACKEND;
+    assert.equal(usesPostgresSharedDatabase(), false);
+    process.env.SHARED_DATABASE_BACKEND = 'postgres';
+    assert.throws(() => usesPostgresSharedDatabase(), /DATABASE_URL is required/);
+  } finally {
+    if (previousBackend === undefined) delete process.env.SHARED_DATABASE_BACKEND;
+    else process.env.SHARED_DATABASE_BACKEND = previousBackend;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  }
+});
 
 const withFixture = async (
   callback: (fixture: {
@@ -94,6 +123,44 @@ const readVersion = async (url: string, authorization: string) => {
   assert.ok(version);
   return version;
 };
+
+test('explicit PostgreSQL selection fails without falling back to the JSON file', async () => {
+  const previousBackend = process.env.SHARED_DATABASE_BACKEND;
+  const previousUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  process.env.SHARED_DATABASE_BACKEND = 'postgres';
+
+  try {
+    await withFixture(async ({ url, databasePath, authorization, getNotifications }) => {
+      const session = authorization();
+      const read = await fetch(`${url}/database/shared`, {
+        headers: { Authorization: session },
+      });
+      const write = await fetch(`${url}/sync`, {
+        method: 'POST',
+        headers: {
+          Authorization: session,
+          'Content-Type': 'application/json',
+          'If-Match': '"expected-version"',
+        },
+        body: JSON.stringify({
+          type: 'products',
+          data: { operation: 'add', item: { id: 'product-2', name: 'New' } },
+        }),
+      });
+
+      assert.equal(read.status, 500);
+      assert.equal(write.status, 500);
+      assert.deepEqual(JSON.parse(fs.readFileSync(databasePath, 'utf8')), initialDatabase);
+      assert.equal(getNotifications(), 0);
+    });
+  } finally {
+    if (previousBackend === undefined) delete process.env.SHARED_DATABASE_BACKEND;
+    else process.env.SHARED_DATABASE_BACKEND = previousBackend;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  }
+});
 
 const addProduct = (url: string, authorization: string, version: string, id: string) =>
   fetch(`${url}/sync`, {
