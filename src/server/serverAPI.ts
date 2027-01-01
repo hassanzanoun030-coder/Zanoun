@@ -361,6 +361,7 @@ export function setupServerAPI(app: Express) {
 
   // اختبار الاتصال من العميل
   app.post('/api/client/login', async (req: Request, res: Response) => {
+    let loginStage = 'validate_credentials';
     try {
       const username = String(req.body?.username || '').trim();
       const password = String(req.body?.password || '');
@@ -369,6 +370,7 @@ export function setupServerAPI(app: Express) {
         return res.status(400).json({ success: false, error: 'Missing credentials' });
       }
 
+      loginStage = 'read_shared_database';
       const db = await readSharedDatabase();
       const users = Array.isArray(db.users) ? db.users : [];
       const sections = Array.isArray(db.sections) ? db.sections : [];
@@ -377,6 +379,7 @@ export function setupServerAPI(app: Express) {
 
       if (user) {
         const normalized = normalizeUserForClient(user);
+        loginStage = 'create_user_session';
         const session = createServerSession({
           username: normalized.username,
           userId: String(normalized.id || normalized.username),
@@ -390,6 +393,7 @@ export function setupServerAPI(app: Express) {
       const section = sections.find((s: any) => s?.username === username && verifyStoredUserPassword(s, password));
       if (section) {
         const normalized = buildDepartmentUser(section);
+        loginStage = 'create_department_session';
         const session = createServerSession({
           username: normalized.username,
           userId: normalized.id,
@@ -401,7 +405,13 @@ export function setupServerAPI(app: Express) {
       }
 
       return res.status(401).json({ success: false, error: 'Invalid username or password' });
-    } catch {
+    } catch (error: any) {
+      console.error('[ClientLogin] Diagnostic failure:', {
+        stage: loginStage,
+        name: String(error?.name || 'Error').slice(0, 80),
+        code: String(error?.code || '').slice(0, 40),
+      });
+
       return res.status(500).json({ success: false, error: 'Login failed' });
     }
   });
