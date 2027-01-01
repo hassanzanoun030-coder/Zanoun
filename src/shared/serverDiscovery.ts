@@ -24,6 +24,7 @@ export interface ServerInfo {
   version: string;
   isOnline: boolean;
   timestamp: number;
+  origin?: string;
 }
 
 export class ServerDiscovery {
@@ -261,16 +262,107 @@ export class ServerDiscovery {
   /**
    * ابحث عن السيرفر على الشبكة
    */
+  /**
+   * Discover the server using the current browser origin first.
+   * This preserves HTTPS and avoids probing localhost on hosted deployments.
+   */
+  private static async probeOrigin(origin: string): Promise<ServerInfo | null> {
+    if (typeof fetch !== 'function') return null;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.TIMEOUT);
+
+    try {
+      const response = await fetch(`${origin.replace(/\/$/, '')}/api/discovery`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) return null;
+
+      const data = await response.json().catch(() => null);
+      if (!data || !(
+        data.isAdFactoryServer ||
+        data.status === 'ready' ||
+        data.status === 'ok'
+      )) return null;
+
+      const url = new URL(origin);
+
+      return {
+        ip: url.hostname,
+        port: url.port
+          ? Number(url.port)
+          : url.protocol === 'https:' ? 443 : 80,
+        origin: url.origin,
+        version: data.version || '1.0.0',
+        isOnline: true,
+        timestamp: Date.now(),
+      };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * ابحث عن السيرفر على الشبكة
+   */
   static async findServer(customIP?: string): Promise<ServerInfo | null> {
-    // تحقق من الذاكرة المؤقتة
     const now = Date.now();
+
+    const browserHost = typeof window !== 'undefined'
+      ? window.location.hostname
+      : '';
+
+    const isLocalBrowserHost =
+      browserHost === 'localhost' ||
+      browserHost === '127.0.0.1' ||
+      browserHost === '::1' ||
+      /^10\./.test(browserHost) ||
+      /^192\.168\./.test(browserHost) ||
+      /^172\.(1[6-9]|2[0-9]|3[01])\./.test(browserHost);
+
+    const isHostedBrowser =
+      typeof window !== 'undefined' &&
+      /^https?:$/.test(window.location.protocol) &&
+      !isLocalBrowserHost;
+
+    // Validate cached servers without sending HTTP requests to localhost on hosted sites.
     if (this.cache.server && now - this.cache.timestamp < this.CACHE_TIME) {
-      if (await this.checkServer(this.cache.server.ip)) {
-        return this.cache.server;
+      const cached = this.cache.server;
+      const stillOnline = cached.origin
+        ? await this.probeOrigin(cached.origin)
+        : isHostedBrowser
+          ? null
+          : await this.checkServer(cached.ip);
+
+      if (stillOnline) {
+        this.cache = { server: stillOnline, timestamp: now };
+        return stillOnline;
       }
     }
 
-    // إذا تم توفير IP مخصص، جرب أولاً
+    // Browser: always try the exact current origin before any IP or port scan.
+    if (
+      typeof window !== 'undefined' &&
+      typeof fetch === 'function' &&
+      /^https?:$/.test(window.location.protocol)
+    ) {
+      const originInfo = await this.probeOrigin(window.location.origin);
+
+      if (originInfo) {
+        this.cache = { server: originInfo, timestamp: now };
+        return originInfo;
+      }
+    }
+
+    // A hosted browser must never fall back to a stale saved IP or localhost.
+    if (isHostedBrowser) return null;
+
+    // Try an explicitly saved IP only in local/Electron environments.
     if (customIP) {
       const info = await this.getServerInfo(customIP);
       if (info) {
@@ -279,22 +371,35 @@ export class ServerDiscovery {
       }
     }
 
-    // If running in a browser renderer, avoid large network scans
+    // Only probe localhost/private-network hosts in a local browser environment.
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      // Try localhost and current host as a best-effort
-      const currentHost = window.location.hostname || 'localhost';
-      const candidates = Array.from(new Set([currentHost, 'localhost', '127.0.0.1']));
-      for (const cand of candidates) {
-        const info = await this.getServerInfo(cand);
+      const currentHost = window.location.hostname || '';
+      const isLocalHost =
+        currentHost === 'localhost' ||
+        currentHost === '127.0.0.1' ||
+        currentHost === '::1' ||
+        /^10\./.test(currentHost) ||
+        /^192\.168\./.test(currentHost) ||
+        /^172\.(1[6-9]|2[0-9]|3[01])\./.test(currentHost);
+
+      if (!isLocalHost) return null;
+
+      const candidates = Array.from(
+        new Set([currentHost, 'localhost', '127.0.0.1'])
+      );
+
+      for (const candidate of candidates) {
+        const info = await this.getServerInfo(candidate);
         if (info) {
           this.cache = { server: info, timestamp: now };
           return info;
         }
       }
+
       return null;
     }
 
-    // Node: scan network range (as before)
+    // Node/Electron: retain the existing local-network discovery behavior.
     const networkRange = this.getNetworkRange();
     const promises = networkRange.map((ip) => this.getServerInfo(ip));
 
@@ -304,7 +409,7 @@ export class ServerDiscovery {
     ]);
 
     if (results) {
-      const server = (results as (ServerInfo | null)[]).find((s) => s !== null);
+      const server = (results as (ServerInfo | null)[]).find((item) => item !== null);
       if (server) {
         this.cache = { server, timestamp: now };
         return server;

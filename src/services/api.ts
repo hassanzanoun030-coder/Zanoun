@@ -136,7 +136,29 @@ export const fetchApi = async (input: RequestInfo | URL, init?: RequestInit) => 
       try {
         return await fetch(fullUrl, withSessionAuthorization(fullUrl, init));
       } catch (e) {
-        console.warn(`Failed to fetch from baseUrl: ${baseUrl}, falling back to local addresses: ${url}`, e);
+        console.warn(`Failed to fetch from baseUrl: ${baseUrl}: ${url}`, e);
+
+        // Never fall back to localhost from a hosted browser.
+        const browserHost = typeof window !== 'undefined'
+          ? window.location.hostname
+          : '';
+
+        const isLocalBrowserHost =
+          browserHost === 'localhost' ||
+          browserHost === '127.0.0.1' ||
+          browserHost === '::1' ||
+          /^10\./.test(browserHost) ||
+          /^192\.168\./.test(browserHost) ||
+          /^172\.(1[6-9]|2[0-9]|3[01])\./.test(browserHost);
+
+        const isHostedBrowser =
+          typeof window !== 'undefined' &&
+          /^https?:$/.test(window.location.protocol) &&
+          !isLocalBrowserHost;
+
+        if (isHostedBrowser) {
+          throw new Error(`Unable to reach the application server at ${baseUrl}.`);
+        }
       }
     }
 
