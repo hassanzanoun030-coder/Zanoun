@@ -221,7 +221,32 @@ export default function Login() {
     setError('');
     try {
       const configuredServer = settings.serverUrl?.trim().replace(/\/$/, '');
-      const target = configuredServer || customServerIP || (serverInfo ? `${serverInfo.ip}:${serverInfo.port}` : '');
+
+      const browserHost = typeof window !== 'undefined'
+        ? window.location.hostname
+        : '';
+
+      const isLocalBrowserHost =
+        browserHost === 'localhost' ||
+        browserHost === '127.0.0.1' ||
+        browserHost === '::1' ||
+        /^10\./.test(browserHost) ||
+        /^192\.168\./.test(browserHost) ||
+        /^172\.(1[6-9]|2[0-9]|3[01])\./.test(browserHost);
+
+      const browserOrigin =
+        typeof window !== 'undefined' &&
+        /^https?:$/.test(window.location.protocol) &&
+        !isLocalBrowserHost
+          ? window.location.origin
+          : '';
+
+      const target =
+        browserOrigin ||
+        serverInfo?.origin ||
+        configuredServer ||
+        customServerIP ||
+        (serverInfo ? `${serverInfo.ip}:${serverInfo.port}` : '');
       if (!target) {
         setError(t('server_not_found'));
         setIsLoading(false);
