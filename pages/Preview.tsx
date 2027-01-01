@@ -58,6 +58,7 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
   const [quotationTemplateDraft, setQuotationTemplateDraft] = React.useState<QuotationTemplateId | null>(null);
   const [isQuotationTemplatePickerOpen, setIsQuotationTemplatePickerOpen] = React.useState(false);
   const printSourceRef = React.useRef<HTMLDivElement>(null);
+  const exportInProgressRef = React.useRef(false);
   const printOptions = React.useMemo<PrintPageOptions>(() => ({ orientation, margins, paperSize }), [orientation, margins, paperSize]);
   const isElectronPrint = Boolean(window.electronAPI?.getPrinters && window.electronAPI?.printDocument);
   const paperDimensions = React.useMemo(() => getPrintPageDimensions(paperSize, orientation), [orientation, paperSize]);
@@ -270,62 +271,63 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
       return;
     }
 
-    if (previewData?.type === 'report' && previewData.data) {
-      try {
-        const report = previewData.data;
-        const blob = await reportService.generateGenericReport(
-          report.title,
-          report.subtitle,
-          report.columns,
-          report.rows,
-          report.summary || null,
-          settings,
-          isAr,
-          user || undefined,
-          printOptions
-        );
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `Report_${activeTab}_${new Date().toISOString().slice(0, 10)}.pdf`;
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        addNotification({
-          title: { ar: t('downloaded'), en: 'Downloaded' },
-          message: { ar: t('downloadSuccess'), en: 'Download successful' },
-          type: 'success'
-        });
-      } catch (error) {
-        console.error('Report PDF export failed:', error);
-        addNotification({
-          title: { ar: t('error'), en: 'Error' },
-          message: {
-            ar: `تعذر تصدير PDF: ${error instanceof Error ? error.message : String(error)}`,
-            en: `PDF export failed: ${error instanceof Error ? error.message : String(error)}`
-          },
-          type: 'error'
-        });
-      }
-      return;
-    }
-    if (previewData?.onDownload) {
-      previewData.onDownload();
-      return;
-    }
-
-    const element = printSourceRef.current ?? document.getElementById('printable-content');
-    if (!element) {
-      addNotification({
-        title: { ar: t('error'), en: 'Error' },
-        message: { ar: t('contentNotFound'), en: 'Content not found' },
-        type: 'error'
-      });
-      return;
-    }
-
-    if (isExporting) return;
+    if (exportInProgressRef.current) return;
+    exportInProgressRef.current = true;
     setIsExporting(true);
     try {
+      if (previewData?.type === 'report' && previewData.data) {
+        try {
+          const report = previewData.data;
+          const blob = await reportService.generateGenericReport(
+            report.title,
+            report.subtitle,
+            report.columns,
+            report.rows,
+            report.summary || null,
+            settings,
+            isAr,
+            user || undefined,
+            printOptions
+          );
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `Report_${activeTab}_${new Date().toISOString().slice(0, 10)}.pdf`;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          addNotification({
+            title: { ar: t('downloaded'), en: 'Downloaded' },
+            message: { ar: t('downloadSuccess'), en: 'Download successful' },
+            type: 'success'
+          });
+        } catch (error) {
+          console.error('Report PDF export failed:', error);
+          addNotification({
+            title: { ar: t('error'), en: 'Error' },
+            message: {
+              ar: `تعذر تصدير PDF: ${error instanceof Error ? error.message : String(error)}`,
+              en: `PDF export failed: ${error instanceof Error ? error.message : String(error)}`
+            },
+            type: 'error'
+          });
+        }
+        return;
+      }
+      if (previewData?.onDownload) {
+        await previewData.onDownload();
+        return;
+      }
+
+      const element = printSourceRef.current ?? document.getElementById('printable-content');
+      if (!element) {
+        addNotification({
+          title: { ar: t('error'), en: 'Error' },
+          message: { ar: t('contentNotFound'), en: 'Content not found' },
+          type: 'error'
+        });
+        return;
+      }
+
       const documentId = previewData?.data?.id;
       const documentTitle = previewData?.title || 'document';
       const fileTitle = previewData?.type === 'quotation' && previewData.data
@@ -341,8 +343,7 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
         false,
         {
           pageOptions: printOptions,
-          includeFooter: false,
-          foreignObjectRendering: previewData?.type === 'quotation'
+          includeFooter: false
         }
       );
       addNotification({
@@ -361,9 +362,10 @@ const Preview: React.FC<{ overlayMode?: boolean }> = ({ overlayMode = false }) =
         type: 'error'
       });
     } finally {
+      exportInProgressRef.current = false;
       setIsExporting(false);
     }
-  }, [previewData, addNotification, t, settings, isAr, user, printOptions, activeTab, isExporting]);
+  }, [previewData, addNotification, t, settings, isAr, user, printOptions, activeTab]);
 
   const handleSaveData = React.useCallback(() => {
     try {

@@ -108,8 +108,30 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
   } = useApp();
   const [settingsAuthorized, setSettingsAuthorized] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const filterTogglePointerStartRef = useRef<number | null>(null);
+  const suppressFilterToggleClickRef = useRef(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const appShellRef = useRef<HTMLDivElement>(null);
+  const handleFilterToggleClick = () => {
+    if (suppressFilterToggleClickRef.current) {
+      suppressFilterToggleClickRef.current = false;
+      return;
+    }
+    setIsFiltersBarHidden(!isFiltersBarHidden);
+  };
+  const handleFilterTogglePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!isFiltersBarHidden || event.button !== 0) return;
+    filterTogglePointerStartRef.current = event.clientX;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handleFilterTogglePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const startX = filterTogglePointerStartRef.current;
+    filterTogglePointerStartRef.current = null;
+    if (startX !== null && event.clientX - startX >= 24) {
+      suppressFilterToggleClickRef.current = true;
+      setIsFiltersBarHidden(false);
+    }
+  };
   const horizontalTouchRef = useRef<{
     container: HTMLElement;
     startX: number;
@@ -482,12 +504,22 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
 
           <div id="print-content" className="flex-1 flex flex-col overflow-hidden w-full min-h-screen">
             <div className="z-[60] bg-[var(--bg)] shrink-0 shadow-sm" ref={headerRef}>
-              <div className={`relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}>
+              <div
+                className={`mobile-filter-rail-container relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}
+                data-filter-panel-hidden={isFiltersBarHidden}
+              >
                 {!isFiltersBarHidden && <SubHeader />}
                 <button
                   type="button"
-                  onClick={() => setIsFiltersBarHidden(!isFiltersBarHidden)}
-                  className={`absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
+                  onClick={handleFilterToggleClick}
+                  onPointerDown={handleFilterTogglePointerDown}
+                  onPointerUp={handleFilterTogglePointerUp}
+                  onPointerCancel={() => {
+                    filterTogglePointerStartRef.current = null;
+                  }}
+                  aria-label={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
+                  aria-expanded={!isFiltersBarHidden}
+                  className={`mobile-filter-rail-toggle absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
                 ${isFiltersBarHidden ? 'h-8 top-1/2 -translate-y-1/2 rounded-md' : 'h-full'}
                 rtl:right-0 rtl:border-l ltr:left-0 ltr:border-r`}
                   title={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
@@ -499,7 +531,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
               </div>
             </div>
 
-            <div className="flex-1 flex flex-col overflow-hidden relative">
+            <div className="app-content-shell flex-1 flex flex-col overflow-hidden relative">
               <main
                 className="flex-1 overflow-y-auto scrollbar-left custom-scrollbar icon-custom-size pb-4 flex flex-col"
                 style={
@@ -730,11 +762,21 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
           />
           
           {/* Filters Bar with Toggle */}
-          <div className={`relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}>
+          <div
+            className={`mobile-filter-rail-container relative transition-all duration-150 ${isFiltersBarHidden ? 'h-2' : ''}`}
+            data-filter-panel-hidden={isFiltersBarHidden}
+          >
             {!isFiltersBarHidden && <SubHeader />}
             <button 
-              onClick={() => setIsFiltersBarHidden(!isFiltersBarHidden)}
-              className={`absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
+              onClick={handleFilterToggleClick}
+              onPointerDown={handleFilterTogglePointerDown}
+              onPointerUp={handleFilterTogglePointerUp}
+              onPointerCancel={() => {
+                filterTogglePointerStartRef.current = null;
+              }}
+              aria-label={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
+              aria-expanded={!isFiltersBarHidden}
+              className={`mobile-filter-rail-toggle absolute inset-y-0 z-[60] w-4 bg-white/90 backdrop-blur-sm shadow-sm border-gray-200 flex items-center justify-center text-gray-400 hover:text-blue-600 opacity-0 hover:opacity-100 transition-all duration-150 print:hidden group
                 ${isFiltersBarHidden ? 'h-8 top-1/2 -translate-y-1/2 rounded-md' : 'h-full'}
                 rtl:right-0 rtl:border-l ltr:left-0 ltr:border-r`}
               title={isFiltersBarHidden ? t('common.showFiltersBar') : t('common.hideFiltersBar')}
@@ -747,7 +789,7 @@ export const ContentRouter: FC<{ onOpenChat?: () => void }> = ({ onOpenChat }) =
 
         </div>
 
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+        <div className="app-content-shell flex-1 min-h-0 flex flex-col overflow-hidden relative">
 
           <main 
             className={`flex-1 min-h-0 ${activeTab === 'pos' && isFullScreenView ? 'overflow-hidden pb-0' : 'overflow-y-auto pb-4'} scrollbar-left custom-scrollbar icon-custom-size flex flex-col`}

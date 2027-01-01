@@ -800,7 +800,6 @@ const Purchasing: React.FC = () => {
         stock: receiveData.quantity,
         unit: receiveData.unit,
         category: isAr ? 'خامات' : 'Raw Materials',
-        image: 'https://picsum.photos/200/200',
         supplierName: receiveData.supplierName,
         isNew: true,
       };

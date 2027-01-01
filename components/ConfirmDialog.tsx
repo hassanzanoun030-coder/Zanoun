@@ -198,9 +198,10 @@ export const ConfirmDialog: FC<ConfirmDialogProps> = ({
               <button
                 type="button"
                 onClick={handleConfirm}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 active:translate-y-0 sm:min-w-32 ${accent.button}`}
+                aria-label={confirmText || (isAr ? 'تأكيد' : 'Confirm')}
+                className={`relative inline-flex min-h-12 min-w-36 touch-manipulation select-none items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-extrabold text-white shadow-lg transition-colors hover:shadow-xl focus-visible:outline-none focus-visible:ring-4 active:scale-[0.98] sm:hover:-translate-y-0.5 ${accent.button}`}
               >
-                <Check size={16} strokeWidth={2.7} />
+                <Check size={16} strokeWidth={2.7} className="pointer-events-none" />
                 {confirmText || (isAr ? 'تأكيد' : 'Confirm')}
               </button>
             </div>

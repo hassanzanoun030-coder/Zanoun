@@ -10,6 +10,21 @@ let initializationPromise = null;
 const isRecord = value =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
+export const usesPostgresSharedDatabase = () => {
+  const backend = process.env.SHARED_DATABASE_BACKEND?.trim().toLowerCase();
+  if (backend === 'file') return false;
+  if (backend === 'postgres' || backend === 'postgresql') {
+    if (!process.env.DATABASE_URL) {
+      throw new Error('DATABASE_URL is required when SHARED_DATABASE_BACKEND is postgres');
+    }
+    return true;
+  }
+  if (backend) {
+    throw new Error(`Unsupported SHARED_DATABASE_BACKEND: ${backend}`);
+  }
+  return Boolean(process.env.DATABASE_URL);
+};
+
 const stableStringify = value => {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   if (isRecord(value)) {
@@ -52,7 +67,7 @@ const createPool = () => {
   return pool;
 };
 
-export const initializeSharedDatabase = async () => {
+export const initializeSharedDatabase = async (initialDatabase = {}) => {
   const databasePool = createPool();
   if (!databasePool) return false;
 
@@ -68,9 +83,9 @@ export const initializeSharedDatabase = async () => {
 
       await databasePool.query(`
         INSERT INTO zanoun_shared_database (id, data)
-        VALUES (1, '{}'::jsonb)
+        VALUES (1, $1::jsonb)
         ON CONFLICT (id) DO NOTHING
-      `);
+      `, [JSON.stringify(validateDatabase(initialDatabase))]);
 
       console.log('[SharedDatabase] PostgreSQL initialized');
       return true;
@@ -84,8 +99,13 @@ export const initializeSharedDatabase = async () => {
 };
 
 export const readSharedDatabase = async databasePath => {
-  if (process.env.DATABASE_URL) {
-    await initializeSharedDatabase();
+  if (usesPostgresSharedDatabase()) {
+    let initialDatabase = {};
+    if (fs.existsSync(databasePath)) {
+      const serialized = fs.readFileSync(databasePath, 'utf8');
+      initialDatabase = validateDatabase(JSON.parse(serialized));
+    }
+    await initializeSharedDatabase(initialDatabase);
     const result = await pool.query(
       'SELECT data FROM zanoun_shared_database WHERE id = 1'
     );
@@ -106,7 +126,7 @@ export const readSharedDatabase = async databasePath => {
 export const saveSharedDatabase = async (databasePath, database) => {
   validateDatabase(database);
 
-  if (process.env.DATABASE_URL) {
+  if (usesPostgresSharedDatabase()) {
     await initializeSharedDatabase();
     await pool.query(
       `UPDATE zanoun_shared_database
@@ -137,6 +157,9 @@ export const closeSharedDatabase = async () => {
 };
 
 export const withSharedDatabaseTransaction = async (expectedVersion, updater) => {
+  if (!usesPostgresSharedDatabase()) {
+    throw new Error('PostgreSQL is required for shared database transactions');
+  }
   await initializeSharedDatabase();
   const client = await pool.connect();
 

@@ -7,7 +7,6 @@ import type { Quotation } from '../types';
 interface PdfElementOptions {
   pageOptions?: PrintPageOptions;
   includeFooter?: boolean;
-  foreignObjectRendering?: boolean;
 }
 
 export const createQuotationPdfFileName = (
@@ -31,7 +30,7 @@ export const createQuotationPdfFileName = (
   return `${parts.join('_') || documentName}.pdf`;
 };
 
-const waitForImages = async (element: HTMLElement) => {
+const waitForImages = async (element: HTMLElement, timeoutMs = 2500) => {
   const images = Array.from(element.querySelectorAll('img'));
   await Promise.all(images.map(async image => {
     const loadingAttribute = image.getAttribute('loading');
@@ -45,7 +44,7 @@ const waitForImages = async (element: HTMLElement) => {
             image.removeEventListener('error', finish);
             resolve();
           };
-          const timeout = window.setTimeout(finish, 5000);
+          const timeout = window.setTimeout(finish, timeoutMs);
           image.addEventListener('load', finish, { once: true });
           image.addEventListener('error', finish, { once: true });
         });
@@ -106,7 +105,10 @@ export const pdfService = {
       return hasText || hasImages;
     });
 
-    const { jsPDF } = await import('jspdf');
+    const [{ jsPDF }] = await Promise.all([
+      import('jspdf'),
+      import('html2canvas')
+    ]);
     const pdf = new jsPDF({
       orientation: pageDimensions
         ? (pageDimensions.width > pageDimensions.height ? 'l' : 'p')
@@ -120,8 +122,9 @@ export const pdfService = {
     const pdfHeight = pdf.internal.pageSize.getHeight();
 
     const processElement = async (el: HTMLElement, isFirst: boolean) => {
+      const preservesPageLayout = el.matches('.a4-page, .pdf-page');
       const originalStyle = el.getAttribute('style');
-      if (options.pageOptions && pageDimensions) {
+      if (options.pageOptions && pageDimensions && !preservesPageLayout) {
         const { top, right, bottom, left } = options.pageOptions.margins;
         Object.assign(el.style, {
           width: `${pageDimensions.width}mm`,
@@ -154,14 +157,13 @@ export const pdfService = {
         canvas = await html2canvasWithFix(el, {
           scale: scale,
           useCORS: true,
-          foreignObjectRendering: options.foreignObjectRendering,
           logging: false,
           backgroundColor: '#ffffff',
           width: el.offsetWidth,
           height: captureHeight,
           windowWidth: el.offsetWidth,
           windowHeight: el.offsetHeight,
-          imageTimeout: 10000,
+          imageTimeout: 3000,
           onclone: (clonedDoc) => {
             const clonedEl = clonedDoc.querySelector(`[data-pdf-id="${pdfId}"]`) as HTMLElement | null;
             if (!clonedEl) throw new Error('The PDF page could not be found in the capture document');
@@ -179,24 +181,23 @@ export const pdfService = {
             });
 
             clonedEl.style.margin = '0';
-            clonedEl.style.padding = '0';
             clonedEl.style.position = 'absolute';
             clonedEl.style.top = '0';
             clonedEl.style.left = '0';
-            clonedEl.style.width = `${el.offsetWidth}px`;
-            clonedEl.style.height = `${captureHeight}px`;
-            clonedEl.style.minHeight = '0';
-            clonedEl.style.maxHeight = 'none';
             clonedEl.style.overflow = 'visible';
-            if (pageDimensions) {
-              clonedEl.style.removeProperty('height');
-            } else {
+            clonedEl.style.boxShadow = 'none';
+            if (!preservesPageLayout) {
+              clonedEl.style.padding = '0';
+              clonedEl.style.width = `${el.offsetWidth}px`;
               clonedEl.style.height = `${captureHeight}px`;
+              clonedEl.style.minHeight = '0';
+              clonedEl.style.maxHeight = 'none';
+              clonedEl.style.display = 'block';
+              clonedEl.style.backgroundColor = '#ffffff';
             }
-            clonedEl.style.display = 'block';
             clonedEl.style.visibility = 'visible';
-            clonedEl.style.backgroundColor = '#ffffff';
-            if (options.pageOptions && pageDimensions) {
+            if (options.pageOptions && pageDimensions && !preservesPageLayout) {
+              clonedEl.style.removeProperty('height');
               const { top, right, bottom, left } = options.pageOptions.margins;
               clonedEl.style.setProperty('width', `${pageDimensions.width}mm`, 'important');
               clonedEl.style.setProperty('min-height', `${pageDimensions.height}mm`, 'important');
@@ -229,6 +230,43 @@ export const pdfService = {
 
             const pdfStyles = clonedDoc.createElement('style');
             pdfStyles.textContent = `
+              [data-pdf-id="${pdfId}"] .label-box,
+              [data-pdf-id="${pdfId}"] .label-tag {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                box-sizing: border-box;
+                min-height: 1.4em;
+                line-height: 1.4 !important;
+              }
+              [data-pdf-id="${pdfId}"] .value-text,
+              [data-pdf-id="${pdfId}"] .value-box {
+                min-width: 0;
+                line-height: 1.4 !important;
+                overflow-wrap: anywhere;
+              }
+              [data-pdf-id="${pdfId}"] .quotation-elegant-template .table-header {
+                padding: 5px 6px !important;
+                line-height: 1.2 !important;
+                vertical-align: middle !important;
+              }
+              [data-pdf-id="${pdfId}"] .quotation-elegant-template .table-cell {
+                padding: 4px 6px !important;
+                line-height: 1.25 !important;
+                vertical-align: top !important;
+              }
+              [data-pdf-id="${pdfId}"] .quotation-creative-template .table-header,
+              [data-pdf-id="${pdfId}"] .quotation-zanoun-template th {
+                padding: 8px 4px !important;
+                line-height: 1.4 !important;
+                vertical-align: middle !important;
+              }
+              [data-pdf-id="${pdfId}"] .quotation-creative-template .table-cell,
+              [data-pdf-id="${pdfId}"] .quotation-zanoun-template td {
+                padding: 8px 4px !important;
+                line-height: 1.4 !important;
+                vertical-align: top !important;
+              }
               [data-pdf-id="${pdfId}"] [class*="overflow-y-auto"],
               [data-pdf-id="${pdfId}"] [class*="overflow-y-scroll"],
               [data-pdf-id="${pdfId}"] [class*="overflow-auto"],
@@ -250,9 +288,6 @@ export const pdfService = {
                 display: block !important;
                 -webkit-box-orient: initial !important;
                 -webkit-line-clamp: unset !important;
-              }
-              [data-pdf-id="${pdfId}"] .whitespace-nowrap {
-                white-space: normal !important;
               }
               [data-pdf-id="${pdfId}"] button,
               [data-pdf-id="${pdfId}"] .no-print {

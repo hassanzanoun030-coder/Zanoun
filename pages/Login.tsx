@@ -17,6 +17,7 @@ import {
   saveRememberedCredentials,
 } from '../src/utils/rememberedCredentials';
 import { toast } from 'sonner';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 export default function Login() {
   const { t, i18n } = useTranslation();
@@ -27,8 +28,8 @@ export default function Login() {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showQuickStart, setShowQuickStart] = useState(false);
+  const [showLocalLoginConfirm, setShowLocalLoginConfirm] = useState(false);
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
-  const [discoveryAttempted, setDiscoveryAttempted] = useState(false);
   const [customServerIP, setCustomServerIP] = useState('');
   const restoreAttempted = useRef(false);
   const restoreMounted = useRef(true);
@@ -172,7 +173,6 @@ export default function Login() {
           if (info) {
             setServerInfo(info);
             setCustomServerIP(saved);
-            setDiscoveryAttempted(true);
             return;
           }
         }
@@ -182,8 +182,6 @@ export default function Login() {
         setServerInfo(info);
       } catch (e) {
         // ignore
-      } finally {
-        if (mounted) setDiscoveryAttempted(true);
       }
     })();
 
@@ -426,32 +424,6 @@ export default function Login() {
     setUser,
   ]);
 
-  const copyToClipboard = async () => {
-    if (!serverInfo) return;
-    const text = `${serverInfo.ip}:${serverInfo.port}`;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // fallback
-      const el = document.createElement('textarea');
-      el.value = text;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-    }
-  };
-
-  const retryDiscovery = async () => {
-    setDiscoveryAttempted(false);
-    setServerInfo(null);
-    setTimeout(async () => {
-      const info = await ServerDiscovery.findServer();
-      setServerInfo(info);
-      setDiscoveryAttempted(true);
-    }, 200);
-  };
-
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
@@ -559,57 +531,13 @@ export default function Login() {
           <button
             type="button"
             disabled={isLoading}
-            onClick={() => {
-              const message = isAr
-                ? 'تنبيه: الدخول بالبيانات المحلية يستخدم قاعدة بيانات خاصة بهذا المتصفح، ولن تتم مشاركة التغييرات مع الأجهزة أو المتصفحات الأخرى. هل تريد المتابعة؟'
-                : 'Warning: Local login uses a database stored in this browser. Changes will not be shared with other devices or browsers. Do you want to continue?';
-              if (window.confirm(message)) {
-                handleLoginLogic(username, password, false, rememberMe);
-              }
-            }}
+            onClick={() => setShowLocalLoginConfirm(true)}
             className={`w-full p-3 rounded-2xl border border-amber-200 bg-amber-50 text-amber-800 font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-3 hover:bg-amber-100 ${isLoading ? 'opacity-80' : ''}`}
           >
             {t('login_local') || t('login_button')}
           </button>
 
-          <div className="flex items-center gap-3 mt-6">
-            <div className="flex-1 h-[1px] bg-gradient-to-r from-white/0 via-white/30 to-white/0" />
-            <span className="text-[9px] text-gray-400 font-black uppercase tracking-wider px-2">
-              {isAr ? 'أو' : 'OR'}
-            </span>
-            <div className="flex-1 h-[1px] bg-gradient-to-r from-white/0 via-white/30 to-white/0" />
-          </div>
-
-          {/* Server discovery / quick-start replacement */}
-          {!discoveryAttempted && (
-            <div className="w-full p-4 rounded-2xl text-center text-sm text-gray-600">{t('checking_server')}</div>
-          )}
-
-          {discoveryAttempted && serverInfo && (
-            <div className="w-full p-4 neu-inset rounded-2xl text-center font-black text-lg border-none">
-              <div className="text-sm text-gray-700 mb-1">{isAr ? 'عنوان السيرفر' : 'Server Address'}</div>
-              <div className="flex items-center justify-center gap-3">
-                <div className="font-mono text-blue-600">{serverInfo.ip}:{serverInfo.port}</div>
-                <button onClick={copyToClipboard} type="button" className="px-3 py-2 neu-button rounded-lg text-sm text-gray-600">
-                  {isAr ? 'نسخ' : 'Copy'}
-                </button>
-                <button onClick={retryDiscovery} type="button" className="px-3 py-2 neu-button rounded-lg text-sm text-gray-600">
-                  {isAr ? 'إعادة المحاولة' : 'Retry'}
-                </button>
-              </div>
-            </div>
-          )}
-
         </form>
-
-        <div className="mt-4 text-center">
-          <a
-            href="?mode=setup"
-            className="text-xs font-bold text-gray-400 transition-colors hover:text-blue-600"
-          >
-            {isAr ? 'إعداد السيرفر يدوياً' : 'Configure server manually'}
-          </a>
-        </div>
 
         <div className="text-center mt-10 pt-6 border-t border-white/20">
           <p className="text-[9px] text-gray-400 font-black uppercase tracking-[0.2em]">
@@ -617,6 +545,24 @@ export default function Login() {
           </p>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={showLocalLoginConfirm}
+        title={isAr ? 'تأكيد الدخول المحلي' : 'Confirm local login'}
+        message={isAr
+          ? 'تنبيه: الدخول بالبيانات المحلية يستخدم قاعدة بيانات خاصة بهذا المتصفح، ولن تتم مشاركة التغييرات مع الأجهزة أو المتصفحات الأخرى. هل تريد المتابعة؟'
+          : 'Warning: Local login uses a database stored in this browser. Changes will not be shared with other devices or browsers. Do you want to continue?'}
+        type="warning"
+        isAr={isAr}
+        confirmText={isAr ? 'متابعة' : 'Continue'}
+        cancelText={isAr ? 'إلغاء' : 'Cancel'}
+        brandLogo={settings.developerLogo || settings.logo}
+        onConfirm={() => {
+          setShowLocalLoginConfirm(false);
+          void handleLoginLogic(username, password, false, rememberMe);
+        }}
+        onCancel={() => setShowLocalLoginConfirm(false)}
+      />
 
       {/* Quick Start removed: feature deprecated and files deleted */}
     </div>

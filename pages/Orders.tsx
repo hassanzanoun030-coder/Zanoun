@@ -2925,7 +2925,6 @@ const Orders: React.FC = () => {
         stock: receiveData.quantity,
         unit: receiveData.unit || (isAr ? 'حبة' : 'Unit'),
         category: isAr ? 'خامات' : 'Raw Materials',
-        image: 'https://picsum.photos/200/200',
         supplierName: receiveData.supplierName || '',
         isNew: true
       };

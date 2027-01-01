@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useDeferredValue, useRef } from 'react';
 import SubHeaderAddButton from '../components/common/SubHeaderAddButton';
 import { useTranslation } from 'react-i18next';
 import { useApp, useAppData } from '../AppContext';
@@ -9,6 +9,7 @@ import { soundService } from '../soundService';
 import { reportingService } from '../services/reportingService';
 import { Product, MaterialPrice } from '../types';
 import { dbService } from '../dbService';
+import { getProductImageForDisplay, getUserUploadedProductImages, isRawMaterialCategory } from '../utils/productImages';
 import { generateId } from '../utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
@@ -18,6 +19,15 @@ import { GenericListHeader, GenericListContent, Column, ViewMode } from '../comp
 import Portal from '../components/common/Portal';
 import QuickDateFilter from '../components/common/QuickDateFilter';
 import DisplayFilterSelect from '../components/common/DisplayFilterSelect';
+
+const getEditingProductImages = (product: Partial<Product>) =>
+  isRawMaterialCategory(product.category)
+    ? getUserUploadedProductImages(product)
+    : product.images?.length
+      ? product.images
+      : product.image
+        ? [product.image]
+        : [];
 
 const Inventory: React.FC = () => {
   const { t } = useTranslation();
@@ -70,11 +80,12 @@ const Inventory: React.FC = () => {
     unit: 'حبة'
   });
   const isAr = settings.language === 'ar';
-  const editingProductImages = editingProduct?.images?.length
-    ? editingProduct.images
-    : editingProduct?.image
-      ? [editingProduct.image]
-      : [];
+  const editingProductImages = editingProduct ? getEditingProductImages(editingProduct) : [];
+  const previewProductImage = previewProduct
+    ? getProductImageForDisplay(previewProduct)
+    : undefined;
+
+
 
   const filteredProducts = useMemo(() => {
     const collator = new Intl.Collator(isAr ? 'ar' : 'en', { sensitivity: 'base', numeric: true });
@@ -84,12 +95,12 @@ const Inventory: React.FC = () => {
       const stock = Number(p.stock);
       const stockQuantity = Number.isFinite(stock) ? stock : 0;
       const threshold = Number(settings.lowStockThreshold) || Number(p.minQuantity) || 0;
-      
+
       let matchesStock = true;
       if (stockFilter === 'available') matchesStock = stockQuantity > 0;
       else if (stockFilter === 'unavailable') matchesStock = stockQuantity <= 0;
       else if (stockFilter === 'low') matchesStock = stockQuantity > 0 && stockQuantity <= threshold;
-      
+
       return matchesSearch && matchesStock;
     }).sort((first, second) => collator.compare(first.name.trim(), second.name.trim()));
   }, [products, deferredSearchTerm, stockFilter, isAr, settings.lowStockThreshold]);
@@ -209,11 +220,7 @@ const Inventory: React.FC = () => {
       const uploadedImages = await Promise.all(files.map(file => compressImageToDataUrl(file)));
       setEditingProduct(prev => {
         if (!prev || productEditorSessionRef.current !== uploadSession) return prev;
-        const existingImages = prev.images?.length
-          ? prev.images
-          : prev.image
-            ? [prev.image]
-            : [];
+        const existingImages = getEditingProductImages(prev);
         const images = Array.from(new Set([...existingImages, ...uploadedImages]));
         return { ...prev, images, image: images[0] };
       });
@@ -228,7 +235,7 @@ const Inventory: React.FC = () => {
   const handleRemoveProductImage = useCallback((imageIndex: number) => {
     setEditingProduct(prev => {
       if (!prev) return prev;
-      const currentImages = prev.images?.length ? prev.images : prev.image ? [prev.image] : [];
+      const currentImages = getEditingProductImages(prev);
       const images = currentImages.filter((_, index) => index !== imageIndex);
       return { ...prev, images, image: images[0] };
     });
@@ -237,7 +244,7 @@ const Inventory: React.FC = () => {
   const handleSetPrimaryProductImage = useCallback((imageIndex: number) => {
     setEditingProduct(prev => {
       if (!prev) return prev;
-      const currentImages = prev.images?.length ? prev.images : prev.image ? [prev.image] : [];
+      const currentImages = getEditingProductImages(prev);
       const selectedImage = currentImages[imageIndex];
       if (!selectedImage) return prev;
       const images = [selectedImage, ...currentImages.filter((_, index) => index !== imageIndex)];
@@ -318,11 +325,11 @@ const Inventory: React.FC = () => {
     }));
 
     reportingService.exportGenericToExcel(
-      data, 
-      isAr ? 'قائمة المخزون' : 'Inventory List', 
-      `${isAr ? 'قائمة_المخزون' : 'Inventory'}_${new Date().toISOString().split('T')[0]}.xlsx`, 
-      settings.companyName, 
-      [25, 10, 15, 10, 15, 15, 18, 20], 
+      data,
+      isAr ? 'قائمة المخزون' : 'Inventory List',
+      `${isAr ? 'قائمة_المخزون' : 'Inventory'}_${new Date().toISOString().split('T')[0]}.xlsx`,
+      settings.companyName,
+      [25, 10, 15, 10, 15, 15, 18, 20],
       isAr,
       user?.username
     );
@@ -362,7 +369,7 @@ const Inventory: React.FC = () => {
     if (showPreviewModal) return null;
     return (
       <div className="fc-page-tabs flex items-center gap-1 bg-white/40 p-1 rounded-2xl neu-inset border border-white/20">
-        <button 
+        <button
           onClick={() => { setActiveInventoryTab('list'); soundService.playActive(); }}
           className={`px-4 py-1.5 rounded-xl text-[10px] font-black transition-all ${activeInventoryTab === 'list' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}
         >
@@ -375,15 +382,15 @@ const Inventory: React.FC = () => {
           <History size={12} />
           {isAr ? 'حركة المخزون' : 'Stock movements'}
         </button>
-        <button 
+        <button
           onClick={() => { setActiveInventoryTab('prices'); soundService.playActive(); }}
           className={`px-4 py-1.5 rounded-xl text-[10px] font-black transition-all flex items-center gap-2 ${activeInventoryTab === 'prices' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-400 hover:text-gray-600'}`}
         >
           {t('inventory.priceUpdates')}
           {activeInventoryTab === 'prices' && (
-            <RefreshCw 
-              size={12} 
-              className="hover:rotate-180 transition-transform cursor-pointer" 
+            <RefreshCw
+              size={12}
+              className="hover:rotate-180 transition-transform cursor-pointer"
               onClick={async (e) => {
                 e.stopPropagation();
                 soundService.playActive();
@@ -468,7 +475,7 @@ const Inventory: React.FC = () => {
         />
       );
     }
-    
+
     return (
       <GenericListHeader
         key={activeInventoryTab}
@@ -496,13 +503,13 @@ const Inventory: React.FC = () => {
             />
 
             <div className="flex gap-1 md:gap-2 shrink-0">
-              <button 
+              <button
                 onClick={() => setShowReceiveModal(true)}
                 className="neu-button p-1 md:p-1.5 rounded-xl flex items-center gap-1 md:gap-2 text-emerald-600 font-black text-[8px] md:text-[10px] whitespace-nowrap"
               >
                 <ArrowDownToLine size={12} /> <span className="hidden sm:inline">{t('inventory.receive')}</span>
               </button>
-              <button 
+              <button
                 onClick={() => {
                   setWithdrawData({ itemName: '', quantity: 0, unit: 'حبة' });
                   setShowWithdrawModal(true);
@@ -579,11 +586,11 @@ const Inventory: React.FC = () => {
     };
   }, [activeInventoryTab, refreshMaterialPrices, isAr]);
 
-  const filteredSuggestions = products.filter(p => 
+  const filteredSuggestions = products.filter(p =>
     p && p.name && p.name.toLowerCase().includes(receiveData.itemName.toLowerCase())
   ).slice(0, 5);
 
-  const filteredWithdrawSuggestions = products.filter(p => 
+  const filteredWithdrawSuggestions = products.filter(p =>
     p && p.name && Number(p.stock) > 0 && p.name.toLowerCase().includes(withdrawData.itemName.trim().toLowerCase())
   ).slice(0, 5);
 
@@ -603,11 +610,16 @@ const Inventory: React.FC = () => {
       key: 'image',
       headerClassName: compactHeaderClass,
       className: compactCellClass,
-      render: (product) => (
-        <div className="w-10 h-10 rounded-xl neu-inset overflow-hidden border border-gray-200">
-          <img loading="lazy" decoding="async" src={product.image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-        </div>
-      )
+      render: (product) => {
+        const image = getProductImageForDisplay(product);
+        return (
+          <div className="w-10 h-10 rounded-xl neu-inset overflow-hidden border border-gray-200 flex items-center justify-center">
+            {image
+              ? <img loading="lazy" decoding="async" src={image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              : <ImageIcon size={16} className="text-gray-300" />}
+          </div>
+        );
+      }
     },
     {
       header: t('inventory.inventory_product_name'),
@@ -659,7 +671,7 @@ const Inventory: React.FC = () => {
       className: `${compactCellClass} text-center`,
       render: (product) => (
         <div className="flex justify-center gap-2">
-          <button 
+          <button
             onClick={(e) => {
               e.stopPropagation();
               setPreviewProduct(product);
@@ -670,7 +682,7 @@ const Inventory: React.FC = () => {
           >
             <Eye size={18} />
           </button>
-          <button 
+          <button
             onClick={(e) => {
               e.stopPropagation();
               setReceiveData({
@@ -688,7 +700,7 @@ const Inventory: React.FC = () => {
           >
             <ArrowDownToLine size={18} />
           </button>
-          <button 
+          <button
             onClick={(e) => {
               e.stopPropagation();
               setWithdrawData({
@@ -703,8 +715,8 @@ const Inventory: React.FC = () => {
           >
             <ArrowUpToLine size={18} />
           </button>
-          <button 
-            onClick={async (e) => { 
+          <button
+            onClick={async (e) => {
               e.stopPropagation();
               const updatedProduct = await markProductAsSeen(product);
               openProductEditor(updatedProduct);
@@ -714,7 +726,7 @@ const Inventory: React.FC = () => {
             <Edit2 size={18} />
           </button>
           {canDelete && (
-            <button 
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 handleDelete(product.id);
@@ -730,18 +742,21 @@ const Inventory: React.FC = () => {
   ], [t, settings.currency, isAr, canDelete, markProductAsSeen]);
 
   const renderItem = useCallback((product: Product, mode: 'standard' | 'compact' | 'list' | 'icon') => {
+    const image = getProductImageForDisplay(product);
     if (mode === 'icon') {
       return (
-        <div 
+        <div
           className="group relative aspect-square neu-flat rounded-2xl overflow-hidden cursor-pointer"
           onClick={async () => {
             const updatedProduct = await markProductAsSeen(product);
             openProductEditor(updatedProduct);
           }}
         >
-          <img loading="lazy" decoding="async" src={product.image} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-110" referrerPolicy="no-referrer" />
+          {image
+            ? <img loading="lazy" decoding="async" src={image} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-110" referrerPolicy="no-referrer" />
+            : <div className="w-full h-full flex items-center justify-center text-gray-300"><ImageIcon size={32} /></div>}
           <div className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-            <button 
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 setPreviewProduct(product);
@@ -763,13 +778,15 @@ const Inventory: React.FC = () => {
 
     if (mode === 'list') {
       return (
-        <div 
+        <div
           className="neu-flat p-2 rounded-2xl flex items-center justify-between gap-2"
           style={{ height: '34px' }}
         >
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-xl neu-inset overflow-hidden border border-gray-200 shrink-0">
-              <img loading="lazy" decoding="async" src={product.image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+              {image
+                ? <img loading="lazy" decoding="async" src={image} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                : <div className="w-full h-full flex items-center justify-center text-gray-300"><ImageIcon size={16} /></div>}
             </div>
             <div>
               <h3 className="font-bold text-gray-700 flex items-center gap-2">
@@ -789,7 +806,7 @@ const Inventory: React.FC = () => {
               <p className="text-[11px] font-black text-blue-600">{product.price} {settings.currency}</p>
             </div>
             <div className="flex gap-1">
-              <button 
+              <button
                 onClick={(e) => {
                   e.stopPropagation();
                   setPreviewProduct(product);
@@ -800,7 +817,7 @@ const Inventory: React.FC = () => {
               >
                 <Eye size={14} />
               </button>
-              <button 
+              <button
                 onClick={(e) => {
                   e.stopPropagation();
                   setReceiveData({
@@ -818,7 +835,7 @@ const Inventory: React.FC = () => {
               >
                 <ArrowDownToLine size={14} />
               </button>
-              <button 
+              <button
                 onClick={(e) => {
                   e.stopPropagation();
                   setWithdrawData({
@@ -833,12 +850,12 @@ const Inventory: React.FC = () => {
               >
                 <ArrowUpToLine size={14} />
               </button>
-              <button 
-                onClick={async (e) => { 
+              <button
+                onClick={async (e) => {
                   e.stopPropagation();
                   const updatedProduct = await markProductAsSeen(product);
                   openProductEditor(updatedProduct);
-                }} 
+                }}
                 className="neu-button p-2 rounded-lg text-blue-500"
               >
                 <Edit2 size={14} />
@@ -853,9 +870,11 @@ const Inventory: React.FC = () => {
     return (
       <div className="neu-flat rounded-[32px] p-4 flex flex-col gap-4 group">
         <div className="relative aspect-square rounded-2xl neu-inset overflow-hidden border border-gray-100">
-          <img loading="lazy" decoding="async" src={product.image} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-110" referrerPolicy="no-referrer" />
+          {image
+            ? <img loading="lazy" decoding="async" src={image} alt="" className="w-full h-full object-cover transition-transform group-hover:scale-110" referrerPolicy="no-referrer" />
+            : <div className="w-full h-full flex items-center justify-center text-gray-300"><ImageIcon size={32} /></div>}
           <div className="absolute top-2 right-2 flex flex-col gap-2">
-            <button 
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 setPreviewProduct(product);
@@ -866,8 +885,8 @@ const Inventory: React.FC = () => {
             >
               <Eye size={16} />
             </button>
-            <button 
-              onClick={async (e) => { 
+            <button
+              onClick={async (e) => {
                 e.stopPropagation();
                 const updatedProduct = await markProductAsSeen(product);
                 openProductEditor(updatedProduct);
@@ -877,7 +896,7 @@ const Inventory: React.FC = () => {
               <Edit2 size={16} />
             </button>
             {canDelete && (
-              <button 
+              <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleDelete(product.id);
@@ -896,7 +915,7 @@ const Inventory: React.FC = () => {
             </div>
           )}
           <div className="absolute bottom-2 left-2 right-2 flex justify-between items-center px-3 py-2 bg-white/90 backdrop-blur-sm rounded-2xl shadow-sm translate-y-12 group-hover:translate-y-0 transition-transform duration-300">
-            <button 
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 setReceiveData({
@@ -915,7 +934,7 @@ const Inventory: React.FC = () => {
               <span className="text-[8px] font-black uppercase">{t('inventory.receive')}</span>
             </button>
             <div className="w-[1px] h-6 bg-gray-200" />
-            <button 
+            <button
               onClick={(e) => {
                 e.stopPropagation();
                 setWithdrawData({
@@ -967,7 +986,7 @@ const Inventory: React.FC = () => {
       const oldCost = (product.cost || 0) * (1 + (product.tax || 0) / 100);
       const newCost = (receiveData.unitPrice || product.cost || 0) * (1 + settings.defaultTax / 100);
       let newPrice = product.price;
-      
+
       if (newCost !== oldCost && oldCost > 0) {
         const margin = product.price / oldCost;
         newPrice = Number((newCost * margin).toFixed(2));
@@ -975,8 +994,8 @@ const Inventory: React.FC = () => {
         newPrice = Number((newCost * 1.2).toFixed(2));
       }
 
-      const updatedProduct = { 
-        ...product, 
+      const updatedProduct = {
+        ...product,
         stock: product.stock + receiveData.quantity,
         unit: receiveData.unit || product.unit,
         cost: receiveData.unitPrice || product.cost,
@@ -1003,7 +1022,6 @@ const Inventory: React.FC = () => {
         stock: receiveData.quantity,
         unit: receiveData.unit,
         category: 'General',
-        image: 'https://picsum.photos/200/200',
         supplierName: receiveData.supplierName,
         isNew: true,
       };
@@ -1053,8 +1071,8 @@ const Inventory: React.FC = () => {
         toast.error(t('inventory.insufficient_stock') || 'Insufficient stock');
         return;
       }
-      const updatedProduct = { 
-        ...product, 
+      const updatedProduct = {
+        ...product,
         stock: currentStock - quantity,
         isNew: true
       };
@@ -1080,7 +1098,7 @@ const Inventory: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct?.name) return;
-    
+
     const isNew = !editingProduct.id;
     const productToSave: Product = {
       id: editingProduct.id || generateId(),
@@ -1091,7 +1109,7 @@ const Inventory: React.FC = () => {
       tax: settings.defaultTax,
       category: editingProduct.category || 'General',
       barcode: editingProduct.barcode || '',
-      image: editingProductImages[0] || 'https://picsum.photos/200/200',
+      image: editingProductImages[0],
       images: editingProductImages,
       unit: editingProduct.unit || '',
       supplierName: editingProduct.supplierName || '',
@@ -1115,10 +1133,10 @@ const Inventory: React.FC = () => {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: isAr ? 20 : -20 }}
           >
-            <PriceUpdateTab 
+            <PriceUpdateTab
               ref={priceTabRef}
-              searchTerm={priceSearchTerm} 
-              viewMode={priceViewMode} 
+              searchTerm={priceSearchTerm}
+              viewMode={priceViewMode}
             />
           </motion.div>
         ) : activeInventoryTab === 'movements' ? (
@@ -1289,7 +1307,7 @@ const Inventory: React.FC = () => {
 
       {showModal && (
         <div className="fixed inset-0 bg-gray-900/40 flex items-start justify-center z-50 p-4 backdrop-blur-sm overflow-y-auto pt-10">
-          <motion.div 
+          <motion.div
             initial={{ scale: 0.9, opacity: 0, y: -20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             className="neu-flat w-full max-w-4xl rounded-3xl p-8 bg-white mb-10"
@@ -1300,9 +1318,9 @@ const Inventory: React.FC = () => {
             <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-3 gap-6" dir={isAr ? 'rtl' : 'ltr'}>
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.productName')}</label>
-                <input 
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.name ?? ''} 
+                <input
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.name ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, name: e.target.value})}
                   required
                 />
@@ -1310,10 +1328,10 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.quantity')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.stock ?? ''} 
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.stock ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, stock: Number(e.target.value)})}
                   required
                 />
@@ -1321,34 +1339,34 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.unit')}</label>
-                <input 
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.unit ?? ''} 
+                <input
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.unit ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, unit: e.target.value})}
                   placeholder={t('inventory.inventory_unit_placeholder')}
                 />
               </div>
-              
+
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.unitPrice')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.cost ?? ''} 
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.cost ?? ''}
                   onChange={e => {
                     const newCost = Number(e.target.value);
                     const currentTax = settings.defaultTax;
                     const oldTotalCost = (editingProduct?.cost || 0) * (1 + currentTax / 100);
                     const newTotalCost = newCost * (1 + currentTax / 100);
                     let newPrice = editingProduct?.price || 0;
-                    
+
                     if (oldTotalCost > 0 && newPrice > 0) {
                       const margin = newPrice / oldTotalCost;
                       newPrice = Number((newTotalCost * margin).toFixed(2));
                     } else if (newPrice === 0 && newTotalCost > 0) {
                       newPrice = Number((newTotalCost * 1.2).toFixed(2));
                     }
-                    
+
                     setEditingProduct({...editingProduct, cost: newCost, price: newPrice});
                   }}
                   required
@@ -1357,10 +1375,10 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.inventory_tax')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold text-gray-400 bg-gray-100/50 cursor-not-allowed" 
-                  value={settings.defaultTax} 
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold text-gray-400 bg-gray-100/50 cursor-not-allowed"
+                  value={settings.defaultTax}
                   readOnly
                 />
               </div>
@@ -1374,10 +1392,10 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.sale_price')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.price ?? ''} 
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.price ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, price: Number(e.target.value)})}
                   required
                 />
@@ -1385,9 +1403,9 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.category')}</label>
-                <input 
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
-                  value={editingProduct?.category ?? ''} 
+                <input
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
+                  value={editingProduct?.category ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, category: e.target.value})}
                 />
               </div>
@@ -1463,11 +1481,11 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2 relative">
                 <label className="text-sm text-gray-400 font-bold">{isAr ? 'اسم المورد' : 'Supplier Name'}</label>
-                <input 
+                <input
                   type="text"
-                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold" 
+                  className="w-full p-3 neu-inset rounded-xl outline-none border-none font-bold"
                   placeholder={isAr ? 'ابحث عن مورد...' : 'Search for supplier...'}
-                  value={editingProduct?.supplierName ?? ''} 
+                  value={editingProduct?.supplierName ?? ''}
                   onChange={e => setEditingProduct({...editingProduct, supplierName: e.target.value})}
                 />
                 {editingProduct?.supplierName && clients.filter(c => c.type === 'supplier' && c.name.toLowerCase().includes(editingProduct.supplierName!.toLowerCase()) && c.name.toLowerCase() !== editingProduct.supplierName!.toLowerCase()).length > 0 && (
@@ -1490,13 +1508,13 @@ const Inventory: React.FC = () => {
               </div>
 
               <div className="md:col-span-3 flex gap-4 mt-6">
-                <button 
+                <button
                   type="submit"
                   className="flex-1 p-4 neu-button rounded-xl text-blue-600 font-bold"
                 >
                   {t('common.save')}
                 </button>
-                <button 
+                <button
                   type="button"
                   onClick={() => {
                     productEditorSessionRef.current += 1;
@@ -1515,9 +1533,9 @@ const Inventory: React.FC = () => {
 
       {showReceiveModal && (
         <div className="fixed inset-0 bg-gray-900/40 flex items-start justify-center z-50 p-4 backdrop-blur-sm overflow-y-auto pt-10">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0, y: -20 }} 
-            animate={{ scale: 1, opacity: 1, y: 0 }} 
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0, y: -20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
             className="neu-flat w-full max-w-2xl rounded-3xl p-8 bg-white mb-10"
           >
             <h2 className="text-2xl font-bold text-gray-700 mb-6 flex items-center gap-3">
@@ -1527,9 +1545,9 @@ const Inventory: React.FC = () => {
             <form onSubmit={handleReceiveItems} className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2 relative md:col-span-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.productName')}</label>
-                <input 
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
-                  value={receiveData.itemName || ''} 
+                <input
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
+                  value={receiveData.itemName || ''}
                   onChange={e => setReceiveData({...receiveData, itemName: e.target.value})}
                   placeholder={t('inventory.searchPlaceholder')}
                   required
@@ -1537,11 +1555,11 @@ const Inventory: React.FC = () => {
                 {receiveData.itemName && filteredSuggestions.length > 0 && (
                   <div className="absolute top-full left-0 right-0 mt-2 neu-flat rounded-2xl overflow-hidden z-10 bg-white">
                     {filteredSuggestions.map(p => (
-                      <button 
+                      <button
                         key={p.id}
                         type="button"
                         onClick={() => setReceiveData({
-                          ...receiveData, 
+                          ...receiveData,
                           itemName: p.name,
                           unit: p.unit || '',
                           unitPrice: p.cost || 0,
@@ -1558,10 +1576,10 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.inventory_received_quantity')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-black text-blue-600 text-xl text-center" 
-                  value={receiveData.quantity || ''} 
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-black text-blue-600 text-xl text-center"
+                  value={receiveData.quantity || ''}
                   onChange={e => setReceiveData({...receiveData, quantity: Number(e.target.value)})}
                   required
                 />
@@ -1569,9 +1587,9 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.unit')}</label>
-                <input 
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
-                  value={receiveData.unit || ''} 
+                <input
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
+                  value={receiveData.unit || ''}
                   onChange={e => setReceiveData({...receiveData, unit: e.target.value})}
                   placeholder={t('inventory.inventory_unit_placeholder')}
                 />
@@ -1579,21 +1597,21 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.unitPrice')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
-                  value={receiveData.unitPrice || ''} 
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
+                  value={receiveData.unitPrice || ''}
                   onChange={e => setReceiveData({...receiveData, unitPrice: Number(e.target.value)})}
                 />
               </div>
 
               <div className="space-y-2 relative">
                 <label className="text-sm text-gray-400 font-bold">{isAr ? 'اسم المورد (اختياري)' : 'Supplier Name (Optional)'}</label>
-                <input 
+                <input
                   type="text"
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
                   placeholder={isAr ? 'ابحث عن مورد...' : 'Search for supplier...'}
-                  value={receiveData.supplierName || ''} 
+                  value={receiveData.supplierName || ''}
                   onChange={e => setReceiveData({...receiveData, supplierName: e.target.value})}
                 />
                 {receiveData.supplierName && clients.filter(c => c.type === 'supplier' && c.name.toLowerCase().includes(receiveData.supplierName.toLowerCase()) && c.name.toLowerCase() !== receiveData.supplierName.toLowerCase()).length > 0 && (
@@ -1617,10 +1635,10 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.inventory_tax')}</label>
-                <input 
+                <input
                   type="number"
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-400 bg-gray-100/50 cursor-not-allowed" 
-                  value={settings.defaultTax} 
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-400 bg-gray-100/50 cursor-not-allowed"
+                  value={settings.defaultTax}
                   readOnly
                 />
               </div>
@@ -1647,9 +1665,9 @@ const Inventory: React.FC = () => {
 
       {showWithdrawModal && (
         <div className="fixed inset-0 bg-gray-900/40 flex items-start justify-center z-50 p-4 backdrop-blur-sm overflow-y-auto pt-10">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0, y: -20 }} 
-            animate={{ scale: 1, opacity: 1, y: 0 }} 
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0, y: -20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
             className="neu-flat w-full max-w-2xl rounded-3xl p-8 bg-white mb-10"
           >
             <h2 className="text-2xl font-bold text-gray-700 mb-6 flex items-center gap-3">
@@ -1659,9 +1677,9 @@ const Inventory: React.FC = () => {
             <form onSubmit={handleWithdrawItems} className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2 relative md:col-span-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.productName')}</label>
-                <input 
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
-                  value={withdrawData.itemName || ''} 
+                <input
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
+                  value={withdrawData.itemName || ''}
                   onChange={e => setWithdrawData({...withdrawData, itemName: e.target.value})}
                   placeholder={t('inventory.searchPlaceholder')}
                   required
@@ -1669,11 +1687,11 @@ const Inventory: React.FC = () => {
                 {withdrawData.itemName && filteredWithdrawSuggestions.length > 0 && (
                   <div className="absolute top-full left-0 right-0 mt-2 neu-flat rounded-2xl overflow-hidden z-10 bg-white">
                     {filteredWithdrawSuggestions.map(p => (
-                      <button 
+                      <button
                         key={p.id}
                         type="button"
                         onClick={() => setWithdrawData({
-                          ...withdrawData, 
+                          ...withdrawData,
                           itemName: p.name,
                           unit: p.unit || ''
                         })}
@@ -1688,11 +1706,11 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.quantity')}</label>
-                <input 
+                <input
                   type="number"
                   step="any"
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-black text-orange-600 text-xl text-center" 
-                  value={withdrawData.quantity || ''} 
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-black text-orange-600 text-xl text-center"
+                  value={withdrawData.quantity || ''}
                   onChange={e => setWithdrawData({...withdrawData, quantity: Number(e.target.value)})}
                   required
                 />
@@ -1700,9 +1718,9 @@ const Inventory: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-sm text-gray-400 font-bold">{t('inventory.unit')}</label>
-                <input 
-                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700" 
-                  value={withdrawData.unit || ''} 
+                <input
+                  className="w-full p-4 neu-inset rounded-2xl outline-none border-none font-bold text-gray-700"
+                  value={withdrawData.unit || ''}
                   readOnly
                   placeholder={t('inventory.inventory_unit_placeholder')}
                 />
@@ -1751,10 +1769,10 @@ const Inventory: React.FC = () => {
                 {/* Image Section - Smaller and Sticky-ish */}
                 <div className="w-full md:w-[380px] shrink-0">
                   <div className="aspect-square rounded-[40px] neu-inset overflow-hidden border border-gray-100 bg-gray-50">
-                    {previewProduct.image ? (
-                      <img loading="lazy" decoding="async" 
-                        src={previewProduct.image} 
-                        alt={previewProduct.name} 
+                    {previewProductImage ? (
+                      <img loading="lazy" decoding="async"
+                        src={previewProductImage}
+                        alt={previewProduct.name}
                         className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"
                       />
@@ -1872,7 +1890,7 @@ const Inventory: React.FC = () => {
 
                   {/* Actions */}
                   <div className="flex flex-col sm:flex-row gap-4 pt-4">
-                    <button 
+                    <button
                       onClick={async () => {
                         const updatedProduct = await markProductAsSeen(previewProduct);
                         setShowPreviewModal(false);
@@ -1883,7 +1901,7 @@ const Inventory: React.FC = () => {
                       <Edit2 size={24} />
                       {t('common.edit')}
                     </button>
-                    <button 
+                    <button
                       onClick={() => setShowPreviewModal(false)}
                       className="px-10 p-6 neu-button rounded-[24px] text-gray-400 font-black text-xl hover:text-gray-600 transition-all"
                     >

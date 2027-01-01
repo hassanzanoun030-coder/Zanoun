@@ -827,6 +827,7 @@ const TopBar: React.FC<{
       </AnimatePresence>
 
       <div className="bar-inner w-full flex items-center justify-between">
+        <div className="topbar-mobile-row topbar-mobile-row--context">
         {onToggleMobileMenu && (
           <button
             type="button"
@@ -1340,7 +1341,9 @@ const TopBar: React.FC<{
           </button>
         </div>
         </div>
+        </div>
 
+        <div className="topbar-mobile-row topbar-mobile-row--actions">
       <div className="topbar-control-group flex items-center gap-1 print-hidden flex-shrink-0">
       <div className="topbar-control-group flex items-center gap-1 mx-1 border-x border-white/20 px-1 print-hidden">
           {/* Time Reminder Icon */}
@@ -1623,6 +1626,7 @@ const TopBar: React.FC<{
           )}
         </div>
       </div>
+        </div>
       </div>
       <EmailNotificationModal 
         isOpen={showEmailLogsModal} 

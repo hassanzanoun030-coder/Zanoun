@@ -4,10 +4,10 @@ import React, { useState, useMemo, useEffect, useCallback, useRef, ReactNode } f
 import SubHeaderAddButton from '../components/common/SubHeaderAddButton';
 import { useTranslation } from 'react-i18next';
 import { TableToolbarView, useColumnPrefs, TableColumnOption } from '../components/common/TableToolbar';
-import { 
-  FileText, 
-  Search, 
-  PlusCircle, 
+import {
+  FileText,
+  Search,
+  PlusCircle,
   Filter,
   MoreVertical,
   Edit,
@@ -76,7 +76,7 @@ const Quotations: React.FC = () => {
       for (const q of quotations) {
         const mainOrder = q.orderNumber ? operationOrders.find(o => o.orderNumber === q.orderNumber) : operationOrders.find(o => o.quotationId === q.quotationNumber && o.orderType === 'order');
         const sampleOrder = q.sampleOrderId ? operationOrders.find(o => o.id === q.sampleOrderId) : operationOrders.find(o => o.quotationId === q.quotationNumber && o.orderType === 'sample');
-        
+
         let updatedQ = { ...q };
         let needsUpdate = false;
 
@@ -250,11 +250,11 @@ const Quotations: React.FC = () => {
         setSubHeaderContent(null);
         lastSentSubHeader.current = null;
       }
-      
+
       const titleBar = (
         <div className="flex items-center justify-between w-full">
           <div className="flex items-center gap-4">
-            <button 
+            <button
               onClick={() => setView('list')}
               className="p-2.5 hover:bg-gray-100 rounded-2xl transition-all text-gray-400 hover:text-gray-600 active:scale-95"
             >
@@ -276,7 +276,7 @@ const Quotations: React.FC = () => {
           <div className="flex items-center gap-3">
             {permission !== 'view' && (
               <div className="flex items-center gap-2">
-                <button 
+                <button
                   onClick={isSampleMode ? () => handleSendToProduction(quotationForm as Quotation) : handleSaveQuotation}
                   className={`px-6 py-2.5 ${isSampleMode ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded-2xl transition-all shadow-md flex items-center gap-2 active:scale-95`}
                 >
@@ -287,8 +287,8 @@ const Quotations: React.FC = () => {
                 </button>
               </div>
             )}
-            
-            <button 
+
+            <button
               onClick={() => setView('list')}
               className="px-6 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-2xl hover:bg-gray-50 transition-all active:scale-95"
             >
@@ -302,7 +302,7 @@ const Quotations: React.FC = () => {
         setPageTitleContent(titleBar);
         lastSentTitle.current = titleBar;
       }
-      
+
       return () => {
         setPageTitleContent(null);
         lastSentTitle.current = null;
@@ -437,14 +437,14 @@ const Quotations: React.FC = () => {
 
     try {
       let updatedQuotation = { ...q };
-      
+
       // Generate quotation number if it's still pending/placeholder
       if (q.quotationNumber === 'Pending' || q.quotationNumber === 'قيد الانتظار' || !q.quotationNumber) {
         updatedQuotation.quotationNumber = getNextQuotationNumber();
       }
-      
+
       updatedQuotation.status = 'in_factory';
-      
+
       // Check if there is an existing sample order for this quotation
       const existingSampleOrder = operationOrders.find(o => o.quotationId === updatedQuotation.quotationNumber && o.orderType === 'sample');
 
@@ -452,7 +452,7 @@ const Quotations: React.FC = () => {
       const nextOrderNumber = await getNextOperationOrderNumber();
       const now = new Date();
       const dateStr = now.toLocaleString('sv-SE').slice(0, 16).replace(' ', 'T');
-      
+
       // If in sample mode, append "Sample" to the order number
       const finalOrderNumber = isSampleMode ? `${nextOrderNumber} Sample` : nextOrderNumber;
 
@@ -487,7 +487,7 @@ const Quotations: React.FC = () => {
         sampleDelivered: !isSampleMode && !!existingSampleOrder,
         totalPrice: updatedQuotation.total
       };
-      
+
       // If we are creating a regular order and a sample order exists, we need to "hide" the sample order
       // and merge supply requests/costs.
       if (!isSampleMode && existingSampleOrder) {
@@ -511,16 +511,16 @@ const Quotations: React.FC = () => {
       }
 
       await saveOperationOrder(newOrder);
-      
+
       if (isSampleMode) {
         updatedQuotation.sampleOrderId = newOrder.id;
       } else {
         updatedQuotation.orderNumber = nextOrderNumber;
       }
-      
+
       await saveQuotation(updatedQuotation);
       toast.success(isAr ? 'تم إرسال عرض السعر للإنتاج وإنشاء أمر التشغيل بنجاح' : 'Quotation sent to production and operation order created successfully');
-      
+
       if (view !== 'list') {
         setView('list');
       }
@@ -536,7 +536,7 @@ const Quotations: React.FC = () => {
     if (!recipientEmail) {
       const rep = salesReps.find(r => r.name === q.representative);
       const repEmail = rep?.email || '';
-      
+
       recipientEmail = await prompt({
         title: isAr ? 'إرسال عرض السعر' : 'Send Quotation',
         message: isAr ? 'أدخل البريد الإلكتروني للمستلم' : 'Enter recipient email address',
@@ -548,7 +548,7 @@ const Quotations: React.FC = () => {
     if (!recipientEmail) return;
 
     const toastId = silent ? null : toast.loading(isAr ? 'جاري إرسال البريد الإلكتروني...' : 'Sending email...');
-    
+
     try {
       // Generate PDF for the quotation
       const quotationElement = document.getElementById(`quotation-print-${q.id}`);
@@ -563,8 +563,7 @@ const Quotations: React.FC = () => {
         pdfFileName,
         true,
         currentUser?.username,
-        false,
-        { foreignObjectRendering: true }
+        false
       );
 
       const reader = new FileReader();
@@ -628,7 +627,7 @@ const Quotations: React.FC = () => {
       toast.error(isAr ? 'لا يوجد أمر تشغيل مرتبط' : 'No associated operation order');
       return;
     }
-    
+
     const order = operationOrders.find(o => o.orderNumber === q.orderNumber);
     if (order) {
       setPreviewData({
@@ -657,19 +656,19 @@ const Quotations: React.FC = () => {
     if (!quotationForm.representative) errors.representative = true;
     if (!quotationForm.date) errors.date = true;
     if (!quotationForm.validUntil) errors.validUntil = true;
-    
+
     if (!quotationForm.items || quotationForm.items.length === 0) {
       toast.error(isAr ? 'يجب إضافة بند واحد على الأقل' : 'At least one item must be added');
       return;
     }
 
     // Only require prices if not a draft/pending (optional: user might want to save progress)
-    // But usually for a quotation we want prices. 
+    // But usually for a quotation we want prices.
     // The user request was about "speed and ease of writing", so maybe they want to save even if not finished.
     // However, the existing code was strict. I will keep it strict unless it's a draft.
     const isDraft = quotationForm.status === 'draft';
     const hasItemsWithoutPrice = quotationForm.items.some(item => !item.price || item.price <= 0);
-    
+
     if (!isDraft && hasItemsWithoutPrice) {
       toast.error(isAr ? 'يجب تسجيل وكتابة سعر المنتج لجميع البنود' : 'Product price must be entered for all items');
       return;
@@ -701,7 +700,7 @@ const Quotations: React.FC = () => {
 
       await saveQuotation(quotationData);
       toast.success(isAr ? 'تم حفظ عرض السعر بنجاح' : 'Quotation saved successfully');
-      
+
       // Automatic send to representative if it's a new quotation
       if (!editingQuotationId) {
         const rep = salesReps.find(r => r.name === quotationData.representative);
@@ -724,11 +723,11 @@ const Quotations: React.FC = () => {
   const filteredQuotations = useMemo(() => {
     return quotations
       .filter(q => {
-        const matchesSearch = 
+        const matchesSearch =
           q.quotationNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
           q.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
           (q.representative && q.representative.toLowerCase().includes(searchTerm.toLowerCase()));
-        
+
         let matchesStatus = statusFilter === 'all' || q.status === statusFilter;
         if (statusFilter === 'samples') {
           matchesStatus = !!(q.sampleOrderId || operationOrders.some(o => o.quotationId === q.quotationNumber && o.orderType === 'sample'));
@@ -739,8 +738,8 @@ const Quotations: React.FC = () => {
         }
 
         const matchesRep = repFilter === 'all' || q.representative === repFilter;
-        
-        const matchesDate = (!dateRange.from || q.date >= dateRange.from) && 
+
+        const matchesDate = (!dateRange.from || q.date >= dateRange.from) &&
                           (!dateRange.to || q.date <= dateRange.to);
 
         return matchesSearch && matchesStatus && matchesRep && matchesDate;
@@ -887,7 +886,7 @@ const Quotations: React.FC = () => {
                   {paginatedQuotations.map(q => {
                     const sampleOrder = q.sampleOrderId ? operationOrders.find(o => o.id === q.sampleOrderId) : operationOrders.find(o => o.quotationId === q.quotationNumber && o.orderType === 'sample');
                     const mainOrder = q.orderNumber ? operationOrders.find(o => o.orderNumber === q.orderNumber) : operationOrders.find(o => o.quotationId === q.quotationNumber && o.orderType === 'order');
-                    
+
                     // Auto-update status based on main order
                     let displayStatus = q.status;
                     if (mainOrder) {
@@ -907,7 +906,7 @@ const Quotations: React.FC = () => {
                         {qcv('total') && <td className="px-2 py-1 text-[10px] font-black text-[#001f3f] border border-gray-100">{q.total.toLocaleString()} {settings.currency}</td>}
                         {qcv('status') && <td className="px-2 py-1 border border-gray-100">
                           <div className="flex items-center gap-2">
-                            <button 
+                            <button
                               onClick={() => mainOrder && handleShowStatusDetails(q, 'order')}
                               disabled={!mainOrder}
                               className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[8px] font-black shadow-sm transition-all ${getStatusColor(displayStatus)} ${mainOrder ? 'hover:scale-105 active:scale-95 cursor-pointer' : 'cursor-default opacity-80'}`}
@@ -919,7 +918,7 @@ const Quotations: React.FC = () => {
                           </div>
                         </td>}
                         {qcv('samples') && <><td className="px-2 py-1 border border-gray-100 text-center">
-                          <button 
+                          <button
                             onClick={() => handleRequestSample(q)}
                             className="p-1 text-purple-500 hover:text-purple-700 transition-all hover:scale-110"
                             title={isAr ? 'طلب عينة' : 'Request Sample'}
@@ -930,7 +929,7 @@ const Quotations: React.FC = () => {
                         <td className="px-2 py-1 border border-gray-100 text-center">
                           {sampleOrder ? (
                             <div className="flex items-center justify-center gap-2">
-                              <button 
+                              <button
                                 onClick={() => handleShowStatusDetails(q, 'sample')}
                                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8px] font-bold transition-all hover:scale-105 active:scale-95 ${getStatusColorClass(sampleOrder.status)}`}
                               >
@@ -951,7 +950,7 @@ const Quotations: React.FC = () => {
                         {qcv('actions') && <td className="px-2 py-1 border border-gray-100">
                           <div className="flex items-center justify-end gap-1">
                             {q.orderNumber && (
-                              <button 
+                              <button
                                 onClick={() => handleViewOrder(q)}
                                 className="p-1 text-blue-500 hover:text-blue-700 transition-all hover:scale-110"
                                 title={isAr ? 'عرض أمر التشغيل' : 'View Operation Order'}
@@ -960,15 +959,15 @@ const Quotations: React.FC = () => {
                               </button>
                             )}
                             {!q.orderNumber && q.status !== 'produced' && (
-                              <button 
-                                onClick={() => handleSendToProduction(q)} 
+                              <button
+                                onClick={() => handleSendToProduction(q)}
                                 className="p-1 text-orange-500 hover:text-orange-700 transition-all hover:scale-110"
                                 title={isAr ? 'تعميد' : 'Approve'}
                               >
                                 <CheckSquare size={12} />
                               </button>
                             )}
-                            <button 
+                            <button
                               onClick={() => handleSendEmail(q)}
                               className="p-1 text-indigo-500 hover:text-indigo-700 transition-all hover:scale-110"
                               title={isAr ? 'إرسال بالايميل' : 'Send via Email'}
@@ -977,7 +976,7 @@ const Quotations: React.FC = () => {
                             </button>
                             <button onClick={() => handlePreview(q)} className="p-1 text-gray-400 hover:text-blue-600 transition-all hover:scale-110"><Eye size={12} /></button>
                             <button onClick={() => handleEdit(q)} className="p-1 text-gray-400 hover:text-blue-600 transition-all hover:scale-110"><Edit size={12} /></button>
-                            <button 
+                            <button
                               onClick={() => !mainOrder && handleDelete(q.id)}
                               disabled={!!mainOrder}
                               className={`p-1 transition-all ${mainOrder ? 'text-gray-300 cursor-not-allowed' : 'text-red-400 hover:text-red-600 hover:scale-110'}`}
@@ -1019,7 +1018,7 @@ const Quotations: React.FC = () => {
             }>
               {paginatedQuotations.map((q) => {
                 const mainOrder = q.orderNumber ? operationOrders.find(o => o.orderNumber === q.orderNumber) : operationOrders.find(o => o.quotationId === q.quotationNumber && o.orderType === 'order');
-                
+
                 return (
                   <motion.div
                     layout
@@ -1048,7 +1047,7 @@ const Quotations: React.FC = () => {
                             {getStatusIcon(q.status)}
                             {viewMode !== 'compact' && (statusOptions.find(opt => opt.id === q.status)?.label || q.status)}
                           </div>
-                          <button 
+                          <button
                             onClick={(e) => {
                               e.stopPropagation();
                               handleShowStatusDetails(q, 'order');
@@ -1102,7 +1101,7 @@ const Quotations: React.FC = () => {
                             {getStatusIcon(q.status)}
                             {statusOptions.find(opt => opt.id === q.status)?.label || q.status}
                           </div>
-                          <button 
+                          <button
                             onClick={(e) => {
                               e.stopPropagation();
                               handleShowStatusDetails(q, 'order');
@@ -1119,7 +1118,7 @@ const Quotations: React.FC = () => {
                     {/* Actions */}
                     <div className={`flex items-center gap-2 ${viewMode !== 'list' ? 'mt-3 pt-2 border-t border-gray-50' : ''}`}>
                       {q.orderNumber && (
-                        <button 
+                        <button
                           onClick={() => handleViewOrder(q)}
                           className="p-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-all hover:scale-110"
                           title={isAr ? 'عرض أمر التشغيل' : 'View Operation Order'}
@@ -1128,7 +1127,7 @@ const Quotations: React.FC = () => {
                         </button>
                       )}
                       {!q.orderNumber && q.status !== 'produced' && (
-                        <button 
+                        <button
                           onClick={() => handleSendToProduction(q)}
                           className="p-2 bg-orange-50 text-orange-600 rounded-xl hover:bg-orange-100 transition-all hover:scale-110"
                           title={isAr ? 'تعميد' : 'Approve'}
@@ -1136,14 +1135,14 @@ const Quotations: React.FC = () => {
                           <CheckSquare size={16} />
                         </button>
                       )}
-                      <button 
+                      <button
                         onClick={() => handleSendEmail(q)}
                         className="p-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-all hover:scale-110"
                         title={isAr ? 'إرسال بالايميل' : 'Send via Email'}
                       >
                         <Mail size={16} />
                       </button>
-                      <button 
+                      <button
                         onClick={() => handlePreview(q)}
                         className="flex-1 flex items-center justify-center gap-2 py-2 bg-gray-50 text-gray-600 rounded-xl hover:bg-gray-100 transition-all text-xs font-bold"
                       >
@@ -1155,14 +1154,14 @@ const Quotations: React.FC = () => {
                           <MoreVertical size={16} />
                         </button>
                         <div className={`absolute bottom-full mb-2 ${isAr ? 'left-0' : 'right-0'} w-40 bg-white rounded-2xl shadow-xl border border-gray-100 py-2 opacity-0 invisible group-hover/menu:opacity-100 group-hover/menu:visible transition-all z-20`}>
-                          <button 
+                          <button
                             onClick={() => handleEdit(q)}
                             className="w-full flex items-center gap-3 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50"
                           >
                             <Edit size={14} />
                             {isAr ? 'تعديل' : 'Edit'}
                           </button>
-                          <button 
+                          <button
                             onClick={() => handleSendEmail(q)}
                             className="w-full flex items-center gap-3 px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-50"
                           >
@@ -1170,7 +1169,7 @@ const Quotations: React.FC = () => {
                             {isAr ? 'إرسال بالايميل' : 'Send via Email'}
                           </button>
                           <div className="h-px bg-gray-50 my-1" />
-                          <button 
+                          <button
                             onClick={() => !mainOrder && handleDelete(q.id)}
                             disabled={!!mainOrder}
                             className={`w-full flex items-center gap-3 px-4 py-2 text-xs font-bold transition-all ${mainOrder ? 'text-gray-300 cursor-not-allowed' : 'text-red-600 hover:bg-red-50'}`}
@@ -1190,7 +1189,7 @@ const Quotations: React.FC = () => {
           )}
         </div>
       ) : (
-        <QuotationForm 
+        <QuotationForm
           isAr={isAr}
           view={view as 'add' | 'edit'}
           setView={setView}
@@ -1216,7 +1215,7 @@ const Quotations: React.FC = () => {
         ))}
       </div>
 
-      <QuotationStatusModal 
+      <QuotationStatusModal
         isOpen={statusModalOpen}
         onClose={() => setStatusModalOpen(false)}
         isAr={isAr}
