@@ -3968,6 +3968,124 @@ class DBService {
     }
   }
 
+  async inspectSharedDatabase(): Promise<void> {
+    if (!isSharedMode()) throw new Error('Shared mode is not enabled');
+
+    // Read server data only.
+    const response = await fetchApi('/api/database/shared');
+    if (!response.ok) throw new Error(`Shared database inspection failed: ${response.status}`);
+    if (!response.headers.get('ETag')) throw new Error('Missing shared database version');
+
+    const serverData: unknown = await response.json();
+    if (!serverData || typeof serverData !== 'object' || Array.isArray(serverData)) {
+      throw new Error('Invalid shared database response');
+    }
+
+    const keys = Object.keys(this.getInitialData()) as (keyof DBStructure)[];
+    const server = serverData as Record<string, unknown>;
+    const localCounts: Record<string, number> = {};
+    const indexedCounts: Record<string, number> = {};
+
+    // Read localStorage without changing it.
+    if (typeof localStorage !== 'undefined') {
+      let fullLocal: Record<string, unknown> = {};
+      try {
+        const raw = localStorage.getItem(getStorageKey());
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            fullLocal = parsed as Record<string, unknown>;
+          }
+        }
+      } catch {
+        console.warn('[SharedDatabase] Could not parse full localStorage snapshot.');
+      }
+
+      for (const key of keys) {
+        try {
+          const raw = localStorage.getItem(`${getStorageKey()}_${key}`);
+          const value = raw !== null ? JSON.parse(raw) : fullLocal[key];
+          localCounts[String(key)] = Array.isArray(value) ? value.length : 0;
+        } catch {
+          localCounts[String(key)] = -1;
+        }
+      }
+    }
+
+    // Open only an already-existing IndexedDB database.
+    if (typeof indexedDB !== 'undefined') {
+      const factory = indexedDB as IDBFactory & {
+        databases?: () => Promise<Array<{ name?: string }>>;
+      };
+
+      if (factory.databases) {
+        const databaseName = getLargeDataDBName();
+        const existing = await factory.databases();
+        if (existing.some(item => item.name === databaseName)) {
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(databaseName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('Could not open existing local database'));
+            request.onupgradeneeded = () => {
+              request.transaction?.abort();
+              reject(new Error('Local database unexpectedly required an upgrade; inspection stopped.'));
+            };
+          });
+
+          try {
+            const readAll = (storeName: string): Promise<any[]> => {
+              if (!db.objectStoreNames.contains(storeName)) return Promise.resolve([]);
+              return new Promise((resolve, reject) => {
+                const transaction = db.transaction(storeName, 'readonly');
+                const request = transaction.objectStore(storeName).getAll();
+                request.onsuccess = () => resolve(request.result || []);
+                request.onerror = () => reject(request.error || new Error(`Could not read ${storeName}`));
+              });
+            };
+
+            const [records, legacy, orders] = await Promise.all([
+              readAll(COLLECTION_RECORDS_STORE_NAME),
+              readAll(LARGE_DATA_STORE_NAME),
+              readAll(OPERATION_ORDERS_STORE_NAME)
+            ]);
+
+            for (const key of keys) {
+              const name = String(key);
+              if (name === 'operationOrders' && orders.length > 0) {
+                indexedCounts[name] = orders.length;
+              } else {
+                const currentRecords = records.filter(record => record?.collection === name);
+                const legacyEntry = legacy.find(entry => entry?.key === name);
+                const legacyData = legacyEntry?.data;
+                indexedCounts[name] = currentRecords.length > 0
+                  ? currentRecords.length
+                  : Array.isArray(legacyData) ? legacyData.length : 0;
+              }
+            }
+          } finally {
+            db.close();
+          }
+        }
+      } else {
+        console.warn('[SharedDatabase] Browser does not support listing existing IndexedDB databases; local IndexedDB was not opened.');
+      }
+    }
+
+    const comparison = keys.map(key => {
+      const name = String(key);
+      const remote = server[name];
+      return {
+        collection: name,
+        postgres: Array.isArray(remote) ? remote.length : -1,
+        indexedDB: indexedCounts[name] ?? -1,
+        localStorage: localCounts[name] ?? -1
+      };
+    });
+
+    console.table(comparison);
+    console.info('[SharedDatabase] Read-only comparison completed. No local or server data was changed.');
+  }
+
   async loadSharedData(collection?: string, serverUrl?: string, allowConflictResolution = false) {
     if (!isSharedMode()) return;
     if (this.sharedDataNeedsResolution && !allowConflictResolution) {
