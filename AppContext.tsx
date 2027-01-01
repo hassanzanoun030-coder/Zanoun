@@ -6005,17 +6005,7 @@ export const AppProvider: FC<{ children: ReactNode }> = ({ children }) => {
         const isServerMode = getLocalStorageItem('zanoun_shared_mode') === 'true';
         await runStartupDataTasks([
           isServerMode
-            ? {
-              name: 'sharedDatabase',
-              run: async () => {
-                try {
-                  await dbService.inspectSharedDatabase();
-                } catch (error) {
-                  console.warn('[SharedDatabase] Read-only inspection failed:', error);
-                }
-                await dbService.loadSharedData();
-              }
-            }
+            ? { name: 'sharedDatabase', run: () => dbService.loadSharedData() }
             : { name: 'localDatabase', run: () => dbService.loadLocalData() }
         ]);
         invalidateLoadedVersions();
