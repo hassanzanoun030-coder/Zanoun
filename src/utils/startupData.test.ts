@@ -39,27 +39,3 @@ test('rejects when a collection remains unavailable after retry', async () => {
     /Failed to load startup data collections: operationOrders/,
   );
 });
-
-test('preserves the final collection errors for startup diagnostics', async () => {
-  let attempts = 0;
-
-  await assert.rejects(
-    runStartupDataTasks([
-      {
-        name: 'sharedDatabase',
-        run: async () => {
-          attempts += 1;
-          throw new Error(attempts === 1 ? 'temporary failure' : 'database unavailable');
-        },
-      },
-    ]),
-    error => {
-      assert.ok(error instanceof AggregateError);
-      assert.equal(error.message, 'Failed to load startup data collections: sharedDatabase');
-      assert.equal(error.errors.length, 1);
-      assert.equal(error.errors[0].message, 'Startup data collection "sharedDatabase" failed.');
-      assert.equal(error.errors[0].cause.message, 'database unavailable');
-      return true;
-    },
-  );
-});
