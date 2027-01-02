@@ -22,6 +22,7 @@ import https from "https";
 import { Server } from "socket.io";
 import { setupServerAPI } from './src/server/serverAPI.js';
 import { checkSharedDatabaseReadiness } from './src/server/sharedDatabaseStore.js';
+import { readSharedDatabaseForBackup } from './src/server/sharedDatabaseBackup.js';
 
 import crypto from "crypto";
 import { createAccountingRouter } from "./accounting/routes.js";
@@ -967,6 +968,7 @@ io.on("connection", (socket) => {
 // Settings persistence endpoints
 const performBackup = async (settings: any) => {
   try {
+    const sharedDatabase = await readSharedDatabaseForBackup(SHARED_DB_PATH);
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const fileName = `backup_${timestamp}.json`;
     const backupPath = path.join(BACKUP_DIR, fileName);
@@ -977,7 +979,7 @@ const performBackup = async (settings: any) => {
       settings: settings,
       licenseData: getLicenseData(),
       serverConfig: getServerConfig(),
-      sharedDatabase: fs.existsSync(SHARED_DB_PATH) ? JSON.parse(fs.readFileSync(SHARED_DB_PATH, 'utf-8')) : {},
+      sharedDatabase,
       timestamp: new Date().toISOString()
     };
 
@@ -1002,8 +1004,22 @@ const performBackup = async (settings: any) => {
     console.log(`[Backup] Backup completed: ${fileName}`);
     return { success: true, fileName };
   } catch (error) {
+    if (process.env.NODE_ENV === 'production') {
+      const errorCode = error && typeof error === 'object' && 'code' in error
+        ? error.code
+        : undefined;
+      const message = errorCode === 'SHARED_DATABASE_NOT_READY'
+        ? 'Production backup blocked: verified, complete PostgreSQL data is unavailable; no backup was created.'
+        : 'Production backup failed; no backup was created.';
+      console.error('[Backup] Backup failed; no backup was created.');
+      return { success: false, error: message };
+    }
+
     console.error(`[Backup] Backup failed:`, error);
-    return { success: false, error };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Backup failed; no backup was created.',
+    };
   }
 };
 

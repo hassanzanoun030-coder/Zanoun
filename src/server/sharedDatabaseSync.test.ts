@@ -7,7 +7,12 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { createServerSession, revokeServerSessions } from './clientSessions.js';
 import { createSharedDatabaseSyncRouter } from './sharedDatabaseSync.js';
-import { usesPostgresSharedDatabase } from './sharedDatabaseStore.js';
+import {
+  REQUIRED_SHARED_DATABASE_COLLECTIONS,
+  usesPostgresSharedDatabase,
+} from './sharedDatabaseStore.js';
+
+process.env.SHARED_DATABASE_BACKEND = 'file';
 
 type FixtureOptions = {
   maxContentLength?: number;
@@ -23,11 +28,27 @@ const initialDatabase = {
   ],
 };
 
+const createCompleteDatabase = (): Record<string, unknown[]> => {
+  const database = Object.fromEntries(
+    REQUIRED_SHARED_DATABASE_COLLECTIONS.map(collection => [collection, []]),
+  ) as Record<string, unknown[]>;
+  database.products = [{ id: 'product-1', name: 'Existing' }];
+  database.operationOrders = initialDatabase.operationOrders;
+  database.users = initialDatabase.users;
+  return database;
+};
+
+const fullSyncPermissions = Object.fromEntries([
+  'inventory', 'clients', 'orders', 'purchasing', 'purchases', 'maintenance',
+  'settings', 'costs', 'employees', 'finishedProducts', 'salesReps', 'messages', 'quotations',
+].map(permission => [permission, 'full']));
+
 test('shared database backend can explicitly select PostgreSQL or file storage', () => {
   const previousBackend = process.env.SHARED_DATABASE_BACKEND;
   const previousUrl = process.env.DATABASE_URL;
 
   try {
+    assert.equal(usesPostgresSharedDatabase(), false);
     process.env.DATABASE_URL = 'postgres://localhost/zanoun';
     delete process.env.SHARED_DATABASE_BACKEND;
     assert.equal(usesPostgresSharedDatabase(), true);
@@ -49,6 +70,31 @@ test('shared database backend can explicitly select PostgreSQL or file storage',
     if (previousUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousUrl;
   }
+});
+
+test('server build emits synchronized safeguards before the npm start entrypoint runs', () => {
+  const builtSync = fs.readFileSync(new URL('./sharedDatabaseSync.js', import.meta.url), 'utf8');
+  const builtStore = fs.readFileSync(new URL('./sharedDatabaseStore.js', import.meta.url), 'utf8');
+  const packageConfig = JSON.parse(
+    fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+  );
+  const builtServer = fs.readFileSync(new URL('../../server.js', import.meta.url), 'utf8');
+  const builtServerMjs = fs.readFileSync(new URL('../../server.mjs', import.meta.url), 'utf8');
+
+  assert.match(builtSync, /isSharedDatabaseComplete\(data\.db\)/);
+  assert.match(builtSync, /type === 'operationOrders' && data\.items\.length === 0/);
+  assert.match(builtSync, /type === 'operationOrders' && records\.length === 1/);
+  assert.match(builtSync, /Production shared database must use verified PostgreSQL storage/);
+  assert.match(builtStore, /Production shared database must use verified PostgreSQL storage/);
+  assert.match(builtStore, /assertOperationOrdersNonEmpty\(nextOrders\)/);
+  assert.match(builtStore, /assertOperationOrdersNonEmpty\(database\.operationOrders\)/);
+  assert.match(builtStore, /assertRequiredCollections\(nextDatabase\)/);
+  assert.match(builtStore, /assertRequiredCollections\(database\)/);
+  assert.match(builtStore, /pool = null/);
+  assert.equal(packageConfig.scripts.prestart, 'npm run build:server');
+  assert.equal(builtServerMjs, builtServer);
+  assert.match(builtServer, /from '\.\/src\/server\/sharedDatabaseSync\.js'/);
+  assert.match(builtServer, /readSharedDatabaseForBackup\(SHARED_DB_PATH\)/);
 });
 
 const withFixture = async (
@@ -157,6 +203,57 @@ test('explicit PostgreSQL selection fails without falling back to the JSON file'
   } finally {
     if (previousBackend === undefined) delete process.env.SHARED_DATABASE_BACKEND;
     else process.env.SHARED_DATABASE_BACKEND = previousBackend;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  }
+});
+
+test('production sync refuses a complete file-backed database without verified PostgreSQL storage', async () => {
+  const previousBackend = process.env.SHARED_DATABASE_BACKEND;
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousUrl = process.env.DATABASE_URL;
+  process.env.SHARED_DATABASE_BACKEND = 'file';
+  process.env.NODE_ENV = 'production';
+  delete process.env.DATABASE_URL;
+  let writeAttempts = 0;
+
+  try {
+    await withFixture(async ({ url, databasePath, authorization, getNotifications }) => {
+      fs.writeFileSync(databasePath, JSON.stringify(createCompleteDatabase(), null, 2), 'utf8');
+      const before = fs.readFileSync(databasePath, 'utf8');
+      const session = authorization();
+      const read = await fetch(`${url}/database/shared`, {
+        headers: { Authorization: session },
+      });
+      const write = await fetch(`${url}/sync`, {
+        method: 'POST',
+        headers: {
+          Authorization: session,
+          'Content-Type': 'application/json',
+          'If-Match': '"unverified-file-etag"',
+        },
+        body: JSON.stringify({
+          type: 'products',
+          data: { operation: 'add', item: { id: 'product-unverified', name: 'Unverified' } },
+        }),
+      });
+
+      assert.equal(read.status, 503);
+      assert.equal(write.status, 503);
+      assert.equal(writeAttempts, 0);
+      assert.equal(fs.readFileSync(databasePath, 'utf8'), before);
+      assert.equal(getNotifications(), 0);
+    }, {
+      writeDatabase: (databasePath, serialized) => {
+        writeAttempts += 1;
+        fs.writeFileSync(databasePath, serialized, 'utf8');
+      },
+    });
+  } finally {
+    if (previousBackend === undefined) delete process.env.SHARED_DATABASE_BACKEND;
+    else process.env.SHARED_DATABASE_BACKEND = previousBackend;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
     if (previousUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousUrl;
   }
@@ -307,6 +404,33 @@ test('scoped HTTP reads return only the requested visible collection with the sh
   });
 });
 
+test('full and scoped HTTP reads load all operation orders', async () => {
+  await withFixture(async ({ url, authorization, databasePath }) => {
+    const operationOrders = Array.from({ length: 223 }, (_, index) => ({
+      id: `operation-order-${index + 1}`,
+      items: [],
+    }));
+    const database = { ...initialDatabase, operationOrders };
+    fs.writeFileSync(databasePath, JSON.stringify(database), 'utf8');
+
+    const session = authorization('orders-manager', 'orders-manager', { orders: 'full' });
+    const fullRead = await fetch(`${url}/database/shared`, {
+      headers: { Authorization: session },
+    });
+    const fullData = await fullRead.json();
+    const scopedRead = await fetch(`${url}/database/shared?collection=operationOrders`, {
+      headers: { Authorization: session },
+    });
+    const scopedData = await scopedRead.json();
+
+    assert.equal(fullRead.status, 200);
+    assert.equal(fullData.operationOrders.length, 223);
+    assert.equal(scopedRead.status, 200);
+    assert.equal(scopedData.operationOrders.length, 223);
+    assert.equal(scopedRead.headers.get('ETag'), fullRead.headers.get('ETag'));
+  });
+});
+
 test('HTTP sync updates one operation order without replacing its collection', async () => {
   await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
     const session = authorization('manager', 'manager-1', { orders: 'full' });
@@ -328,6 +452,160 @@ test('HTTP sync updates one operation order without replacing its collection', a
 
     assert.equal(response.status, 200);
     assert.deepEqual(saved.operationOrders, [updatedOrder]);
+    assert.equal(getNotifications(), 1);
+  });
+});
+
+test('HTTP sync adds and deletes operation orders while rejecting a retried add', async () => {
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const session = authorization('orders-manager', 'orders-manager', { orders: 'full' });
+    const initialVersion = await readVersion(url, session);
+    const newOrder = { id: 'order-2', items: [{ id: 'item-2' }] };
+    const addResponse = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': initialVersion },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'add', item: newOrder },
+      }),
+    });
+
+    assert.equal(addResponse.status, 200);
+    const addVersion = addResponse.headers.get('ETag');
+    assert.ok(addVersion);
+
+    const retriedAdd = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': addVersion },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'add', item: newOrder },
+      }),
+    });
+    assert.equal(retriedAdd.status, 409);
+
+    const currentVersion = await readVersion(url, session);
+    const deleteResponse = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': currentVersion },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'delete', item: { id: 'order-1' } },
+      }),
+    });
+    const saved = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+
+    assert.equal(deleteResponse.status, 200);
+    assert.ok(deleteResponse.headers.get('ETag'));
+    assert.deepEqual(saved.operationOrders, [newOrder]);
+    assert.equal(getNotifications(), 2);
+  });
+});
+
+test('HTTP sync rejects deleting the last operation order without writing or changing its ETag', async () => {
+  let writeAttempts = 0;
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const before = fs.readFileSync(databasePath, 'utf8');
+    const session = authorization('orders-manager', 'orders-manager', { orders: 'full' });
+    const version = await readVersion(url, session);
+    const response = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': version },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'delete', item: { id: 'order-1' } },
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(writeAttempts, 0);
+    assert.equal(fs.readFileSync(databasePath, 'utf8'), before);
+    assert.equal(getNotifications(), 0);
+    assert.equal(await readVersion(url, session), version);
+  }, {
+    writeDatabase: (databasePath, serialized) => {
+      writeAttempts += 1;
+      fs.writeFileSync(databasePath, serialized, 'utf8');
+    },
+  });
+});
+
+test('HTTP collection and full sync reject removing every operation order without saving', async () => {
+  let writeAttempts = 0;
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const before = fs.readFileSync(databasePath, 'utf8');
+    const collectionSession = authorization('orders-manager', 'orders-manager', { orders: 'full' });
+    const fullSession = authorization('admin', 'user-1', fullSyncPermissions);
+    const version = await readVersion(url, collectionSession);
+    const collectionSync = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: {
+        Authorization: collectionSession,
+        'Content-Type': 'application/json',
+        'If-Match': version,
+      },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'sync', items: [] },
+      }),
+    });
+    const emptyFullDatabase = createCompleteDatabase();
+    emptyFullDatabase.operationOrders = [];
+    const fullSync = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: {
+        Authorization: fullSession,
+        'Content-Type': 'application/json',
+        'If-Match': version,
+      },
+      body: JSON.stringify({
+        type: 'full',
+        data: { operation: 'sync', db: emptyFullDatabase },
+      }),
+    });
+
+    assert.equal(collectionSync.status, 400);
+    assert.equal(fullSync.status, 400);
+    assert.equal(writeAttempts, 0);
+    assert.equal(fs.readFileSync(databasePath, 'utf8'), before);
+    assert.equal(getNotifications(), 0);
+    assert.equal(await readVersion(url, collectionSession), version);
+  }, {
+    writeDatabase: (databasePath, serialized) => {
+      writeAttempts += 1;
+      fs.writeFileSync(databasePath, serialized, 'utf8');
+    },
+  });
+});
+
+test('concurrent operation-order deletes cannot remove the final record', async () => {
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const initial = {
+      ...initialDatabase,
+      operationOrders: [
+        { id: 'order-1', items: [] },
+        { id: 'order-2', items: [] },
+      ],
+    };
+    fs.writeFileSync(databasePath, JSON.stringify(initial), 'utf8');
+    const session = authorization('orders-manager', 'orders-manager', { orders: 'full' });
+    const version = await readVersion(url, session);
+    const removeOrder = (id: string) => fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': version },
+      body: JSON.stringify({
+        type: 'operationOrders',
+        data: { operation: 'delete', item: { id } },
+      }),
+    });
+
+    const responses = await Promise.all([removeOrder('order-1'), removeOrder('order-2')]);
+    const statuses = responses.map(response => response.status);
+    const saved = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+
+    assert.equal(statuses.filter(status => status === 200).length, 1);
+    assert.ok(statuses.every(status => status === 200 || status === 409 || status === 503));
+    assert.equal(saved.operationOrders.length, 1);
     assert.equal(getNotifications(), 1);
   });
 });
@@ -363,22 +641,29 @@ test('HTTP profile update accepts only the authenticated account and hashes a ne
 });
 
 test('HTTP full-database sync is accepted only with all required permissions', async () => {
-  await withFixture(async ({ url, authorization }) => {
-    const fullPermissions = Object.fromEntries([
-      'inventory', 'clients', 'orders', 'purchasing', 'purchases', 'maintenance',
-      'settings', 'costs', 'employees', 'finishedProducts', 'salesReps', 'messages', 'quotations',
-    ].map(permission => [permission, 'full']));
-    const session = authorization('admin', 'user-1', fullPermissions);
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const session = authorization('admin', 'user-1', fullSyncPermissions);
     const version = await readVersion(url, session);
     const response = await fetch(`${url}/sync`, {
       method: 'POST',
       headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': version },
       body: JSON.stringify({
         type: 'full',
-        data: { operation: 'sync', db: { products: [{ id: 'replacement', name: 'Fresh' }], users: initialDatabase.users } },
+        data: { operation: 'sync', db: createCompleteDatabase() },
       }),
     });
+    const savedDatabase = JSON.parse(fs.readFileSync(databasePath, 'utf8'));
+
     assert.equal(response.status, 200);
+    assert.ok(response.headers.get('ETag'));
+    assert.deepEqual(
+      Object.keys(savedDatabase).sort(),
+      [...REQUIRED_SHARED_DATABASE_COLLECTIONS].sort(),
+    );
+    assert.ok(REQUIRED_SHARED_DATABASE_COLLECTIONS.every(collection =>
+      Array.isArray(savedDatabase[collection])
+    ));
+    assert.equal(getNotifications(), 1);
 
     const denied = await fetch(`${url}/sync`, {
       method: 'POST',
@@ -393,6 +678,36 @@ test('HTTP full-database sync is accepted only with all required permissions', a
       }),
     });
     assert.equal(denied.status, 403);
+  });
+});
+
+test('HTTP full-database sync rejects a missing collection before writing', async () => {
+  let writeAttempts = 0;
+  await withFixture(async ({ url, authorization, databasePath, getNotifications }) => {
+    const before = fs.readFileSync(databasePath, 'utf8');
+    const session = authorization('admin', 'user-1', fullSyncPermissions);
+    const version = await readVersion(url, session);
+    const incompleteDatabase = createCompleteDatabase();
+    delete incompleteDatabase.clients;
+    const response = await fetch(`${url}/sync`, {
+      method: 'POST',
+      headers: { Authorization: session, 'Content-Type': 'application/json', 'If-Match': version },
+      body: JSON.stringify({
+        type: 'full',
+        data: { operation: 'sync', db: incompleteDatabase },
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(writeAttempts, 0);
+    assert.equal(fs.readFileSync(databasePath, 'utf8'), before);
+    assert.equal(getNotifications(), 0);
+    assert.equal(await readVersion(url, session), version);
+  }, {
+    writeDatabase: (databasePath, serialized) => {
+      writeAttempts += 1;
+      fs.writeFileSync(databasePath, serialized, 'utf8');
+    },
   });
 });
 

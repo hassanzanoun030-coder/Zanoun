@@ -16,6 +16,8 @@ import { registerClientRecordLockHandlers } from './clientRecordLocks.js';
 import { createHttpCorsMiddleware, getAllowedOrigins } from './httpCors.js';
 import { createSharedDatabaseSyncRouter } from './sharedDatabaseSync.js';
 
+process.env.SHARED_DATABASE_BACKEND = 'file';
+
 const initialDatabase = {
   products: [{ id: 'existing', name: 'Existing product' }],
 };
@@ -115,7 +117,12 @@ const startProcessSyncServer = async (
 
   const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', childScript], {
     cwd: process.cwd(),
-    env: { ...process.env, SYNC_TEST_DATABASE: databasePath, SYNC_TEST_CRASH_MODE: crashMode || '' },
+    env: {
+      ...process.env,
+      SHARED_DATABASE_BACKEND: 'file',
+      SYNC_TEST_DATABASE: databasePath,
+      SYNC_TEST_CRASH_MODE: crashMode || '',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -174,6 +181,13 @@ const stopProcess = async (child: ChildProcess) => {
 const waitForProcessExit = async (child: ChildProcess) => {
   if (child.exitCode !== null || child.signalCode !== null) return;
   await new Promise<void>(resolve => child.once('exit', () => resolve()));
+};
+
+const waitForFileRemoval = async (filePath: string) => {
+  const deadline = Date.now() + 1000;
+  while (fs.existsSync(filePath) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
 };
 
 test('CORS accepts configured origins and rejects arbitrary browser origins', async () => {
@@ -296,6 +310,7 @@ test('a process crash before atomic rename preserves old data and leaves a recov
       'process-recovered-after-crash',
     );
     assert.equal(recoveredWrite.status, 200);
+    await waitForFileRemoval(`${databasePath}.sync-lock`);
     assert.equal(fs.existsSync(`${databasePath}.sync-lock`), false);
     assert.equal(JSON.parse(fs.readFileSync(databasePath, 'utf8')).products.length, 2);
   } finally {

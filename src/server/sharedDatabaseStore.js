@@ -34,11 +34,39 @@ export const REQUIRED_SHARED_DATABASE_COLLECTIONS = Object.freeze([
 const isRecord = value =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-let sharedPool = null;
+const poolLeaseCounts = new WeakMap();
+
+const acquirePoolLease = pool => {
+  if (!pool) return null;
+  poolLeaseCounts.set(pool, (poolLeaseCounts.get(pool) || 0) + 1);
+  return pool;
+};
+
+const releasePoolLease = async pool => {
+  if (!pool) return;
+  const leases = poolLeaseCounts.get(pool) || 0;
+  if (leases > 1) {
+    poolLeaseCounts.set(pool, leases - 1);
+    return;
+  }
+  poolLeaseCounts.delete(pool);
+  await pool.end();
+};
+
+const createNotReadyError = message =>
+  Object.assign(new Error(message), {
+    code: 'SHARED_DATABASE_NOT_READY',
+    statusCode: 503,
+  });
 
 export const usesPostgresSharedDatabase = () => {
   const backend = process.env.SHARED_DATABASE_BACKEND?.trim().toLowerCase();
-  if (backend === 'file') return false;
+  if (backend === 'file') {
+    if (process.env.NODE_ENV === 'production') {
+      throw createNotReadyError('Production shared database must use verified PostgreSQL storage');
+    }
+    return false;
+  }
   if (backend === 'postgres' || backend === 'postgresql') {
     if (!process.env.DATABASE_URL) {
       throw new Error('DATABASE_URL is required when SHARED_DATABASE_BACKEND is postgres');
@@ -47,6 +75,9 @@ export const usesPostgresSharedDatabase = () => {
   }
   if (backend) {
     throw new Error(`Unsupported SHARED_DATABASE_BACKEND: ${backend}`);
+  }
+  if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
+    throw createNotReadyError('Production shared database requires verified PostgreSQL storage');
   }
   return Boolean(process.env.DATABASE_URL);
 };
@@ -92,10 +123,9 @@ const validateOperationOrders = operationOrders => {
 };
 
 const createPool = () => {
-  if (sharedPool) return sharedPool;
   if (!process.env.DATABASE_URL) return null;
 
-  sharedPool = new Pool({
+  const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: process.env.PGSSLMODE === 'disable'
       ? false
@@ -105,18 +135,12 @@ const createPool = () => {
     connectionTimeoutMillis: 15000,
   });
 
-  sharedPool.on('error', error => {
+  pool.on('error', error => {
     console.error('[SharedDatabase] PostgreSQL pool error:', error.message);
   });
 
-  return sharedPool;
+  return pool;
 };
-
-const createNotReadyError = message =>
-  Object.assign(new Error(message), {
-    code: 'SHARED_DATABASE_NOT_READY',
-    statusCode: 503,
-  });
 
 const assertOperationOrdersNonEmpty = operationOrders => {
   if (!Array.isArray(operationOrders) || operationOrders.length === 0) {
@@ -146,13 +170,14 @@ export const isSharedDatabaseComplete = database =>
 
 const normalizeJsonValue = value => typeof value === 'string' ? JSON.parse(value) : value;
 
-export const createSharedDatabaseStore = ({ pool: injectedPool } = {}) => {
-  let pool = injectedPool || null;
+export const createSharedDatabaseStore = (options = {}) => {
+  const poolFactory = options.poolFactory || createPool;
+  let pool = acquirePoolLease(options.pool || null);
   let initializationPromise = null;
 
   const getPool = () => {
     if (pool) return pool;
-    pool = createPool();
+    pool = acquirePoolLease(poolFactory());
     return pool;
   };
 
@@ -353,6 +378,7 @@ export const createSharedDatabaseStore = ({ pool: injectedPool } = {}) => {
       }
 
       const nextDatabase = validateDatabase(update.database);
+      assertRequiredCollections(nextDatabase);
       const currentOrders = validateOperationOrders(snapshot.database.operationOrders);
       const nextOrders = validateOperationOrders(nextDatabase.operationOrders);
       assertOperationOrdersNonEmpty(nextOrders);
@@ -419,7 +445,8 @@ export const createSharedDatabaseStore = ({ pool: injectedPool } = {}) => {
 
   const saveSharedDatabase = async (databasePath, database) => {
     validateDatabase(database);
-    assertOperationOrdersNonEmpty(database.operationOrders);
+    assertRequiredCollections(database);
+    validateOperationOrders(database.operationOrders);
     if (!usesPostgresSharedDatabase()) {
       const serialized = JSON.stringify(database, null, 2);
       const temporaryPath = `${databasePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -477,9 +504,10 @@ export const createSharedDatabaseStore = ({ pool: injectedPool } = {}) => {
 
   const closeSharedDatabase = async () => {
     if (pool) {
-      await pool.end();
-      pool = injectedPool || null;
+      const closedPool = pool;
+      pool = null;
       initializationPromise = null;
+      await releasePoolLease(closedPool);
     }
   };
 

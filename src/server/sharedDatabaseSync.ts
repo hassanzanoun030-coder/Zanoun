@@ -37,13 +37,14 @@ const getDatabaseVersion = (serialized: string): string =>
   `"${crypto.createHash('sha256').update(serialized, 'utf8').digest('hex')}"`;
 
 const readDatabase = (databasePath: string): { database: SharedDatabase; version: string } => {
+  if (process.env.NODE_ENV === 'production') {
+    throw Object.assign(new Error('Production shared database must use verified PostgreSQL storage'), {
+      code: 'SHARED_DATABASE_NOT_READY',
+      statusCode: 503,
+    });
+  }
+
   if (!fs.existsSync(databasePath)) {
-    if (process.env.NODE_ENV === 'production') {
-      throw Object.assign(new Error('Shared database file is missing'), {
-        code: 'SHARED_DATABASE_NOT_READY',
-        statusCode: 503,
-      });
-    }
     return { database: {}, version: getDatabaseVersion('{}') };
   }
 
@@ -51,12 +52,6 @@ const readDatabase = (databasePath: string): { database: SharedDatabase; version
   const database: unknown = JSON.parse(serialized);
   if (!isRecord(database) || Object.values(database).some(value => !Array.isArray(value))) {
     throw new Error('Shared database file is invalid');
-  }
-  if (process.env.NODE_ENV === 'production' && !isSharedDatabaseComplete(database)) {
-    throw Object.assign(new Error('Shared database is incomplete and is unavailable'), {
-      code: 'SHARED_DATABASE_NOT_READY',
-      statusCode: 503,
-    });
   }
   return { database, version: getDatabaseVersion(serialized) };
 };
