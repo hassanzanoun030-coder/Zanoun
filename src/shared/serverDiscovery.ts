@@ -337,7 +337,7 @@ export class ServerDiscovery {
         ? await this.probeOrigin(cached.origin)
         : isHostedBrowser
           ? null
-          : await this.checkServer(cached.ip);
+          : (await this.checkServer(cached.ip) ? cached : null);
 
       if (stillOnline) {
         this.cache = { server: stillOnline, timestamp: now };

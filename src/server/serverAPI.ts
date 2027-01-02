@@ -10,7 +10,10 @@ import os from 'os';
 import { createRequire } from 'module';
 import crypto from 'crypto';
 import { createServerSession, resolveServerSession } from './clientSessions.js';
-import { readSharedDatabase as readSharedDatabaseFromStore } from './sharedDatabaseStore.js';
+import {
+  checkSharedDatabaseReadiness,
+  readSharedDatabase as readSharedDatabaseFromStore,
+} from './sharedDatabaseStore.js';
 
 const requireServerAdminSession = (req: Request, res: Response, next: express.NextFunction) => {
   if (!resolveServerSession(req.headers.authorization, 'server-admin')) {
@@ -113,12 +116,29 @@ function buildDepartmentUser(section: any) {
 
 export function setupServerAPI(app: Express) {
   // نقطة نهاية الصحة - تُستخدم للاكتشاف التلقائي
-  app.get('/api/health', (req: Request, res: Response) => {
-    res.status(200).json({
-      status: 'healthy',
-      uptime: process.uptime(),
-      timestamp: new Date().toISOString(),
-    });
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      const databasePath = path.join(getAppDataRoot(), 'shared_database.json');
+      const readiness = await checkSharedDatabaseReadiness(databasePath);
+      if (!readiness.ready) {
+        return res.status(503).json({
+          status: 'not_ready',
+          error: 'ERP data is incomplete or has not been verified',
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return res.status(200).json({
+        status: 'healthy',
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString(),
+      });
+    } catch {
+      return res.status(503).json({
+        status: 'not_ready',
+        error: 'Shared database is unavailable or has not been verified',
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   // احصل على معلومات السيرفر

@@ -8,6 +8,7 @@
   "main": "main.cjs",
   "scripts": {
     "dev": "set NODE_ENV=development&&tsx server.ts",
+    "prestart": "npm run build:server",
     "start": "NODE_ENV=production node server.js",
     "i18n:convert": "tsx src/scripts/convertTranslations/index.ts",
     "clean:dist": "tsx src/scripts/cleanDist.ts",

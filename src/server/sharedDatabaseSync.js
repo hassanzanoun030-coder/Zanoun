@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { resolveServerSession } from './clientSessions.js';
-import { readSharedDatabase, usesPostgresSharedDatabase, withSharedDatabaseTransaction, } from './sharedDatabaseStore.js';
+import { readSharedDatabase, isSharedDatabaseComplete, usesPostgresSharedDatabase, withSharedDatabaseTransaction, } from './sharedDatabaseStore.js';
 import { canUpdateOwnProfile, canWriteSharedCollection, filterSharedDatabaseForSession, normalizeCredentialCollectionForStorage, sanitizeSharedDatabaseForClient, } from './sharedDataSecurity.js';
 const MAX_SYNC_CONTENT_LENGTH = 100 * 1024 * 1024;
 const DEVELOPER_ACCOUNT_USERNAME = 'hassan zanoun';
@@ -11,12 +11,24 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const getDatabaseVersion = (serialized) => `"${crypto.createHash('sha256').update(serialized, 'utf8').digest('hex')}"`;
 const readDatabase = (databasePath) => {
     if (!fs.existsSync(databasePath)) {
+        if (process.env.NODE_ENV === 'production') {
+            throw Object.assign(new Error('Shared database file is missing'), {
+                code: 'SHARED_DATABASE_NOT_READY',
+                statusCode: 503,
+            });
+        }
         return { database: {}, version: getDatabaseVersion('{}') };
     }
     const serialized = fs.readFileSync(databasePath, 'utf8');
     const database = JSON.parse(serialized);
     if (!isRecord(database) || Object.values(database).some(value => !Array.isArray(value))) {
         throw new Error('Shared database file is invalid');
+    }
+    if (process.env.NODE_ENV === 'production' && !isSharedDatabaseComplete(database)) {
+        throw Object.assign(new Error('Shared database is incomplete and is unavailable'), {
+            code: 'SHARED_DATABASE_NOT_READY',
+            statusCode: 503,
+        });
     }
     return { database, version: getDatabaseVersion(serialized) };
 };
@@ -227,6 +239,9 @@ export const createSharedDatabaseSyncRouter = (options) => {
             return response.json({ status: 'success', created: !existing });
         }
         catch (error) {
+            if (error?.code === 'SHARED_DATABASE_NOT_READY') {
+                return response.status(503).json({ error: 'Shared database is not verified and is unavailable' });
+            }
             if (Number(error?.statusCode) === 503) {
                 return response.status(503).json({ error: 'Shared database is locked; retry provisioning later' });
             }
@@ -259,7 +274,10 @@ export const createSharedDatabaseSyncRouter = (options) => {
             }
             return response.json(sanitizeSharedDatabaseForClient(visibleDatabase));
         }
-        catch {
+        catch (error) {
+            if (error?.code === 'SHARED_DATABASE_NOT_READY') {
+                return response.status(503).json({ error: 'Shared database is not verified and is unavailable' });
+            }
             return response.status(500).json({ error: 'Failed to read shared database' });
         }
     });
@@ -338,12 +356,18 @@ export const createSharedDatabaseSyncRouter = (options) => {
                         Object.values(data.db).some(collection => collection.some(record => !isRecord(record)))) {
                         return response.status(400).json({ error: 'Invalid full database payload' });
                     }
+                    if (!isSharedDatabaseComplete(data.db)) {
+                        return response.status(400).json({ error: 'Full database payload is missing required collections' });
+                    }
                     nextDatabase = { ...data.db };
                     for (const collection of ['users', 'sections']) {
                         nextDatabase[collection] = normalizeCredentialCollectionForStorage(collection, nextDatabase[collection] || [], currentDatabase[collection]);
                     }
                 }
                 else if (Array.isArray(data.items) && data.items.every(isRecord)) {
+                    if (type === 'operationOrders' && data.items.length === 0) {
+                        return response.status(400).json({ error: 'At least one operation order must remain' });
+                    }
                     nextDatabase[type] = normalizeCredentialCollectionForStorage(type, data.items, currentDatabase[type]);
                 }
                 else {
@@ -373,6 +397,9 @@ export const createSharedDatabaseSyncRouter = (options) => {
                 else {
                     if (index === -1)
                         return sendSavedResponse(response, currentVersion, false);
+                    if (type === 'operationOrders' && records.length === 1) {
+                        return response.status(400).json({ error: 'At least one operation order must remain' });
+                    }
                     records.splice(index, 1);
                 }
                 nextDatabase[type] = records;
@@ -411,6 +438,9 @@ export const createSharedDatabaseSyncRouter = (options) => {
             return sendSavedResponse(response, nextVersion, true);
         }
         catch (error) {
+            if (error?.code === 'SHARED_DATABASE_NOT_READY') {
+                return response.status(503).json({ error: 'Shared database is not verified and is unavailable' });
+            }
             const statusCode = Number(error?.statusCode);
             if (statusCode === 503) {
                 console.warn('Shared database write is blocked by an active or unverifiable lock');

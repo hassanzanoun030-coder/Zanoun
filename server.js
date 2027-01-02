@@ -19,6 +19,7 @@ import { createServer } from "http";
 import https from "https";
 import { Server } from "socket.io";
 import { setupServerAPI } from './src/server/serverAPI.js';
+import { checkSharedDatabaseReadiness } from './src/server/sharedDatabaseStore.js';
 import crypto from "crypto";
 import { createAccountingRouter } from "./accounting/routes.js";
 import { capTrialExpiry, getTrialStartDate, isSystemClockSynchronized, TRIAL_DURATION_MS, } from "./src/shared/licenseTrial.js";
@@ -137,8 +138,16 @@ app.use(...createHttpCorsMiddleware(allowedOrigins));
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ limit: '100mb', extended: true }));
 // Lightweight health endpoint for development checks
-app.get('/__health', (_req, res) => {
-    res.status(200).send('ok');
+app.get('/__health', async (_req, res) => {
+    try {
+        const readiness = await checkSharedDatabaseReadiness(SHARED_DB_PATH);
+        if (!readiness.ready)
+            return res.status(503).send('not_ready');
+        return res.status(200).send('ok');
+    }
+    catch {
+        return res.status(503).send('not_ready');
+    }
 });
 // Temporary fallback dev UI to verify the server responds with HTML
 app.get('/dev-ui', (_req, res) => {
@@ -1140,8 +1149,17 @@ apiRouter.get("/database/backups", (req, res) => {
     }
 });
 // Health check
-apiRouter.get("/health", (req, res) => {
-    res.json({ status: "ok" });
+apiRouter.get("/health", async (_req, res) => {
+    try {
+        const readiness = await checkSharedDatabaseReadiness(SHARED_DB_PATH);
+        if (!readiness.ready) {
+            return res.status(503).json({ status: "not_ready" });
+        }
+        return res.json({ status: "ok" });
+    }
+    catch {
+        return res.status(503).json({ status: "not_ready" });
+    }
 });
 // Registration endpoint
 apiRouter.post("/register", async (req, res) => {
