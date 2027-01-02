@@ -303,7 +303,12 @@ export const createSharedDatabaseSyncRouter = (options: SharedDatabaseSyncOption
         ));
       }
       return response.json(sanitizeSharedDatabaseForClient(visibleDatabase));
-    } catch {
+    } catch (error) {
+      const diagnostic = error as { name?: unknown; code?: unknown };
+      console.error('[SharedDatabase] Read failed:', {
+        name: String(diagnostic?.name || 'Error').slice(0, 80),
+        code: String(diagnostic?.code || '').slice(0, 40),
+      });
       return response.status(500).json({ error: 'Failed to read shared database' });
     }
   });
